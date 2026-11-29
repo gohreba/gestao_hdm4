@@ -32,6 +32,7 @@ public class HdmMdbBridge {
     private static String scalar(Object item) {
         if (item == null) return "null";
         if (item instanceof Number || item instanceof Boolean) return item.toString();
+        if (item instanceof byte[]) return escaped(Base64.getEncoder().encodeToString((byte[]) item));
         return escaped(item.toString());
     }
     private static String enc(String str) {
@@ -91,7 +92,9 @@ public class HdmMdbBridge {
             }
             sb.append("],\"rows\":[");
             int count=0;
-            while (rs.next() && count < maxRecords) {
+            boolean truncated=false;
+            while (rs.next()) {
+                if(count>=maxRecords) { truncated=true; break; }
                 if (count++>0) sb.append(',');
                 sb.append('{');
                 for (int i=1; i<=n; i++) {
@@ -102,7 +105,7 @@ public class HdmMdbBridge {
                 }
                 sb.append('}');
             }
-            sb.append("],\"shown_rows\":").append(count).append('}');
+            sb.append("],\"shown_rows\":").append(count).append(",\"truncated\":").append(truncated).append('}');
             System.out.println(sb.toString());
         } catch (SQLException ex) {
             throw new SQLException("Falha ao ler tabela " + table + " do MDB. "
@@ -151,6 +154,58 @@ public class HdmMdbBridge {
             throw ex;
         }
     }
+    private static void bindKey(PreparedStatement stmt, int i, String value) throws SQLException {
+        if(value.startsWith("s:")) stmt.setString(i,value.substring(2));
+        else if(value.startsWith("n:")) {
+            double x=Double.parseDouble(value.substring(2));
+            if(!Double.isFinite(x)) throw new IllegalArgumentException("Chave numérica inválida");
+            stmt.setDouble(i,x);
+        } else throw new IllegalArgumentException("Tipo de chave inválido");
+    }
+    private static void applyNetwork(Connection conn,String batchFile) throws Exception {
+        List<String> lines=Files.readAllLines(Path.of(batchFile), StandardCharsets.UTF_8);
+        if(lines.size()>50000) throw new IllegalArgumentException("Lote acima do limite");
+        int changed=0;
+        conn.setAutoCommit(false);
+        try {
+            for(String line:lines) {
+                if(line.isBlank()) continue;
+                String[] b=line.split("\\t",-1);
+                if(b.length<6 || b.length%2!=0) throw new IllegalArgumentException("Lote inválido");
+                for(int i=0;i<b.length;i++) b[i]=dec(b[i]);
+                String table=b[0],field=b[1];
+                String[] keys;
+                if(table.equals("SECTIONS") && Set.of("MT_AADT","AADT_YEAR","ROUGHNESS").contains(field)) keys=new String[]{"SECT_ID"};
+                else if(table.equals("TRAFFIC") && Set.of("AADT","YEAR").contains(field)) keys=new String[]{"SEC_ID","VEH_ID","VEH_CAT","YEAR_IDX"};
+                else throw new IllegalArgumentException("Campo não autorizado: "+table+"."+field);
+                if(b.length!=4+2*keys.length) throw new IllegalArgumentException("Chave incompleta");
+                double old=Double.parseDouble(b[2]), next=Double.parseDouble(b[3]);
+                if(!Double.isFinite(old)||!Double.isFinite(next)) throw new IllegalArgumentException("Número inválido");
+                if(field.equals("ROUGHNESS") && (next<0.2||next>20) || Set.of("AADT","MT_AADT").contains(field) && (next<0||next>2000000||next!=Math.rint(next)) || Set.of("YEAR","AADT_YEAR").contains(field) && (next<1900||next>2199||next!=Math.rint(next))) throw new IllegalArgumentException("Valor fora da faixa: "+field);
+                StringJoiner where=new StringJoiner(" AND ");
+                for(int i=0;i<keys.length;i++) {
+                    if(!keys[i].equals(b[4+i*2])) throw new IllegalArgumentException("Chave não autorizada");
+                    where.add(quote(keys[i])+" = ?");
+                }
+                try(PreparedStatement q=conn.prepareStatement("SELECT "+quote(field)+" FROM "+quote(table)+" WHERE "+where)) {
+                    for(int i=0;i<keys.length;i++) bindKey(q,i+1,b[5+i*2]);
+                    try(ResultSet rs=q.executeQuery()) {
+                        if(!rs.next()) throw new SQLException("Registro ausente: "+table+" "+Arrays.toString(b));
+                        double real=rs.getDouble(1);
+                        if(rs.wasNull()||Math.abs(real-old)>Math.max(1e-7,Math.abs(old)*1e-8)||rs.next()) throw new SQLException("Valor anterior divergente ou chave ambígua: "+table+"."+field);
+                    }
+                }
+                try(PreparedStatement u=conn.prepareStatement("UPDATE "+quote(table)+" SET "+quote(field)+" = ? WHERE "+where)) {
+                    u.setDouble(1,next);
+                    for(int i=0;i<keys.length;i++) bindKey(u,i+2,b[5+i*2]);
+                    if(u.executeUpdate()!=1) throw new SQLException("Número inesperado de registros alterados");
+                }
+                changed++;
+            }
+            conn.commit();
+            System.out.println("{\"ok\":true,\"alterados\":"+changed+"}");
+        } catch(Exception ex) {try {conn.rollback();} catch(Exception r){ex.addSuppressed(r);} throw ex;}
+    }
     public static void main(String[] args) throws Exception {
         if(args.length<3) throw new IllegalArgumentException("Uso: snapshot MDB TABLE ou apply MDB BATCHFILE");
         Class.forName("net.ucanaccess.jdbc.UcanaccessDriver");
@@ -160,6 +215,8 @@ public class HdmMdbBridge {
             throw new IllegalArgumentException("Arquivo MDB não encontrado");
         try(Connection conn=DriverManager.getConnection("jdbc:ucanaccess://" + path)) {
             if("snapshot".equals(command)) snapshot(conn,args[2],200);
+            else if("network_snapshot".equals(command) && Set.of("SECTIONS","TRAFFIC").contains(args[2])) snapshot(conn,args[2],10000);
+            else if("network_apply".equals(command)) applyNetwork(conn,args[2]);
             else if("tables".equals(command)) tables(conn);
             else if("apply".equals(command)) apply(conn,args[2]);
             else throw new IllegalArgumentException("Comando inválido");

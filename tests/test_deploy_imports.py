@@ -11,6 +11,9 @@ MODULES = {
     "hdm4_core.workspace": ("inspect_zip", "network_bytes"),
     "hdm4_core.mdb_bridge": ("MDBError", "snapshot", "update_and_verify", "inspect_tables"),
     "hdm4_core.package": ("build_import_package",),
+    "hdm4_core.traffic_update": ("traffic_plan", "iri_edits", "check_changes"),
+    "hdm4_core.network_ui": ("render_network",),
+    "hdm4_core.network_package": ("generate_batch",),
     "hdm4_core.catalog": ("build_catalog", "catalog_csv", "catalog_summary"),
 }
 

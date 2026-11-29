@@ -32,12 +32,12 @@ h1,h2,h3{color:#18365c;}
 
 st.sidebar.markdown("## Plataforma Integrada SC")
 st.sidebar.caption("Módulo · Avaliação Econômica / HDM-4")
-st.sidebar.markdown("**Versão:** 0.4.0 — Importação inteligente + Quadros Lógicos")
+st.sidebar.markdown("**Versão:** 0.5.0 — Atualização seletiva de redes e Quadros Lógicos")
 st.sidebar.info("HDM-4 continua responsável por executar as simulações econômicas. Este módulo prepara a atualização de dados.")
 
 st.title("🛣️ HDM-4 | Atualização de Projetos")
 st.write("Importe a planilha padrão ou os quadros lógicos, confira os parâmetros e gere um pacote de atualização auditado para o HDM-4.")
-st.warning("**Estado desta versão:** o pacote contém um MDB atualizado para **reimportação** no HDM-4. Ele **ainda não gera** um `objects.dat` / `objects.idx` modificado e pronto para simulação. A integração nativa está pendente de validação.", icon="⚠️")
+st.warning("**Estado desta versão:** o pacote contém MDBs atualizados para **reimportação** no HDM-4. Ele **ainda não gera** um `objects.dat` / `objects.idx` modificado e pronto para simulação. A integração nativa está pendente de validação.", icon="⚠️")
 
 step1, stepmap, step2, stepdiag, step3, stepref, stepql = st.tabs([
     "1 · Arquivos", "2 · Mapeamento completo", "3 · Conferência", "4 · Explorar MDBs", "5 · Gerar pacote", "6 · Referências econômicas", "7 · Quadros Lógicos"])

@@ -124,3 +124,36 @@ def update_and_verify(mdb: Path, changes):
         if not row or c.campo not in row or abs(float(row[c.campo])-c.valor)>1e-6:
             raise MDBError(f"Validação pós-gravação falhou: {c.secao}.{c.campo}.")
     return result
+
+
+def network_snapshot(mdb: Path, tables=('SECTIONS','TRAFFIC'), allow_download=False):
+    result={}
+    for table in tables:
+        if table not in ('SECTIONS','TRAFFIC'): raise MDBError('Tabela fora do escopo de rede.')
+        obj=_java(mdb,'network_snapshot',table,allow_download)
+        if obj.get('truncated') is not False or obj.get('shown_rows')!=len(obj.get('rows',[])):
+            raise MDBError(f'{table}: leitura incompleta; escrita bloqueada.')
+        result[table]=obj['rows']
+    return result
+
+
+def apply_network_and_verify(mdb: Path, before, edits):
+    from .traffic_update import KEYS,FIELDS,check_changes
+    if not edits: raise MDBError('Nenhuma alteração efetiva.')
+    # Confirmar que a cópia corresponde ao snapshot usado pelo operador.
+    check_changes(before,network_snapshot(mdb,tuple(before)),[])
+    with tempfile.NamedTemporaryFile(mode='w',suffix='.txt',encoding='utf-8',delete=False) as f:
+        path=Path(f.name)
+        try:
+            for e in edits:
+                if e.table not in before or e.field not in FIELDS.get(e.table,set()) or tuple(e.key)!=KEYS[e.table]: raise MDBError('Campo/chave não autorizado.')
+                vals=[e.table,e.field,e.before,e.after]
+                for k,v in e.key.items(): vals.extend([k,('s:' if isinstance(v,str) else 'n:')+str(v)])
+                f.write('\t'.join(map(_enc,vals))+'\n')
+        except Exception:
+            path.unlink(missing_ok=True); raise
+    try: result=_java(mdb,'network_apply',str(path))
+    finally: path.unlink(missing_ok=True)
+    if not result.get('ok') or result.get('alterados')!=len(edits): raise MDBError('Número de alterações divergente do plano.')
+    after=network_snapshot(mdb,tuple(before)); check_changes(before,after,edits)
+    return result,after

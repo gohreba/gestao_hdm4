@@ -1,8 +1,31 @@
-# Plataforma Integrada SC — módulo HDM-4 (v0.4.0)
+# Plataforma Integrada SC — módulo HDM-4 (v0.5.0)
 
 Aplicativo Streamlit de **inventário, conferência e preparação de MDBs** para importação nativa no HDM-4 v2.12.02. Não modifica `objects.dat`/`objects.idx`; ainda não cria um workspace nativo pronto para rodar.
 
-## Versão 0.4.0 — Importação inteligente e Quadros Lógicos
+## Versão 0.5.0 — Atualização seletiva de redes (BNDES1)
+
+### Instalação
+Extraia **todos** os arquivos do ZIP diretamente na raiz do repositório existente, incluindo pastas `hdm4_core`, `java`, `tests`, `.streamlit`, `.github` e `examples`. Sobrescreva os arquivos homônimos; commit na branch do Streamlit. Não publique os MDBs nem os arquivos Excel operacionais no GitHub. O aplicativo mantém a planilha padrão e a aba 7 da v0.4.0.
+
+### Procedimento BNDES1
+1. Aba 1: carregue `HDM4_BNDES1.zip` e `Quadros Lógicos - Individuais e Geral(1).xlsx`.
+2. Aba 4: selecione SC-283 — Águas de Chapecó / Palmitos e SC-110 — Pomerode / Pé da Serra. Confira os MDBs de rede selecionados e clique **Inspecionar redes selecionadas (SECTIONS e TRAFFIC)**. O aplicativo deve mostrar as tabelas e os anos iniciais. Se aparecer erro, não prossiga; copie a mensagem e o inventário para diagnóstico.
+3. Aba 5: mantenha os dois projetos selecionados, referência ATUAL 2026. Marque VMD. Deixe IRI desmarcado (não consta no Excel). Composição é opcional e exige identificar quais VEH_ID/VEH_CAT são de carga e aceitar a fonte de 2022. Os valores do Excel são estimativas de planejamento sem conclusão da obra, não contagens observadas.
+4. Em cada projeto, selecione **somente** as seções que correspondam ao trecho. Compare as extensões com 19,98 km (SC-283) e 11,00 km (SC-110); IDs com apóstrofo podem ser segmentos adicionais, mas isso deve ser conferido pelos nomes e extensões. Não selecione por ordem ou automaticamente.
+5. VMD: 4.950 e 5.644 veíc./dia, respectivamente. O cálculo inicial preserva a razão dos VMDs seccionais e considera o VMD agregado como média ponderada por extensão (hipótese explícita, não uma informação da fonte). Ajuste a proposta manualmente, mantendo a média dentro de 1 veíc./dia do alvo. Composição sem VMD mantém os totais seccionais. Com VMD sem composição mantém as proporções de classe, sujeitas ao arredondamento inteiro. Se atualizar carga, 24,4% e 18,6% são impostos por seção como hipótese; as proporções internas de carga e demais classes são preservadas.
+6. Confira AADT_YEAR original. A opção mais conservadora exige coincidência de ano. Se divergir, escolha conscientemente entre manter o ano original como hipótese de cenário ou avançar o ano-base (somente quando o MDB tiver um único ano de tráfego por seção selecionada). Esta última altera `AADT_YEAR` e `TRAFFIC.YEAR`, não desloca os anos dos MDBs de projeto. Para simulação de 2026, revise ano inicial, taxas, trabalhos e alternativas no HDM-4 antes de executar. Não aplique 2026 silenciosamente a uma base antiga.
+7. Informe evidência/justificativa para cada projeto. Confirme e examine a prévia por classe e todas as alterações físicas. A confirmação é invalidada se hipóteses/valores mudarem. Clique **Gerar pacote MDB auditado — todos os projetos selecionados**. Faça download apenas após verificação positiva de todos os MDBs. Um erro cancela integralmente a entrega; originais intactos.
+8. O ZIP produzido contém cópias das redes em `Exports`, auditoria JSON (inclui snapshots antes/depois e hashes), CSV e Excel de origem. Importe cada rede em uma **cópia de teste** do HDM-4, confira vínculos e parâmetros do projeto, reexporte e compare com auditoria. Não sobrescreva objetos nativos. Não execute no ambiente de produção antes da homologação.
+
+### Regras físicas e limites
+- Campos identificados nos nomes de colunas presentes nos MDBs BNDES1: `SECTIONS.SECT_ID`, `LENGTH`, `MT_AADT`, `AADT_YEAR`, `ROUGHNESS`; `TRAFFIC.SEC_ID`, `VEH_ID`, `VEH_CAT`, `YEAR_IDX`, `YEAR`, `AADT`. A presença dos nomes **não prova** a semântica dos registros, os valores ou a cardinalidade. A leitura JDBC em implantação verifica as relações efetivas.
+- Só permite gravar `SECTIONS.MT_AADT`, `AADT_YEAR`, `ROUGHNESS` e `TRAFFIC.AADT`, `YEAR`. Vínculo exato `SEC_ID`/`SECT_ID`, chave composta `SEC_ID, VEH_ID, VEH_CAT, YEAR_IDX`, ano igual ao inicial, totais coerentes (tolerância de 1 veículo para arredondamento). Dados nulos, duplicados, leitura truncada ou inconsistências bloqueiam a escrita. Não cria linhas nem estima classes inexistentes.
+- Distribuição inteira por maiores restos, soma exata por seção. A composição mantém o VMD original inteiro quando este parâmetro é desmarcado. IRI só é gravado com medições por seção. Se não puder inspecionar TRAFFIC, o fluxo IRI permanece disponível.
+- A ponte Java aplica SQL parametrizado com whitelist de tabelas, campos e chaves, transação por MDB, conferência dos valores de origem, e reabertura. Todos os registros lidos das tabelas aplicáveis são comparados antes/depois, incluindo campos não selecionados; nenhuma saída é disponibilizada se uma cópia falhar. Outros bancos e tabelas não recebem comandos de escrita.
+- O pacote não altera `objects.dat`, `objects.idx`, MDBs de restauração/cenários, RunData, taxas de crescimento, tráfego gerado/atraído ou custos. Taxas de crescimento exigem dados adicionais e mapeamento dos MDBs de projeto. O formato legado mantém seu escopo original.
+- O driver UCanAccess precisa ser obtido pelo ambiente Streamlit. Neste ambiente não houve acesso ao Maven/driver nem execução local do Streamlit; os testes da gravação usam simulação de bridge, não MDB real. A escrita e a reimportação devem ser homologadas no HDM-4. Foram executados **51 testes Python** (incluindo leitura real dos dois Excel e identificação das redes nos ZIPs); todos passaram. Compilação Python e Java aprovadas. Nenhum MDB operacional foi modificado.
+
+## Histórico — versão 0.4.0: Importação inteligente e Quadros Lógicos
 
 **Instalação:** extraia o ZIP na raiz do repositório atual, substitua os arquivos de mesmo nome e mantenha a estrutura de pastas. Commit na branch configurada no Streamlit (normalmente `main`). Não envie arquivos operacionais da SIE ou do HDM-4 ao GitHub. As dependências são `streamlit` e `openpyxl`; Java e o bridge anterior continuam necessários para MDB.
 
