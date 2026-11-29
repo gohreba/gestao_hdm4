@@ -25,8 +25,13 @@ def inspect_zip(data: bytes):
         names=z.namelist()
         dat=[n for n in names if n.lower().endswith("objects.dat")]
         idx=[n for n in names if n.lower().endswith("objects.idx")]
-        exports=[n for n in names if "/exports/" in n.casefold() and n.casefold().endswith(".mdb")]
-        network=[n for n in exports if PurePosixPath(n).name.casefold().startswith("sc-110,")]
+        # A pasta Exports pode estar na raiz do ZIP ou sob a pasta do workspace.
+        # Normalize apenas para identificar o caminho; preserve o nome original para z.read.
+        def parts(n):
+            return PurePosixPath(n.replace("\\", "/")).parts
+        exports=[n for n in names if n.casefold().endswith(".mdb")
+                 and "exports" in (p.casefold() for p in parts(n)[:-1])]
+        network=[n for n in exports if parts(n)[-1].casefold().startswith("sc-110,")]
         if len(dat)!=1 or len(idx)!=1 or len(network)!=1:
             raise ValueError(f"Estrutura inesperada: {len(dat)} DAT, {len(idx)} IDX e {len(network)} rede SC-110 em Exports.")
         mdb=z.read(network[0])

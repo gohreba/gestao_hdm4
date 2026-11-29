@@ -1,6 +1,13 @@
-# Plataforma Integrada SC — módulo HDM-4 (v0.5.0)
+# Plataforma Integrada SC — módulo HDM-4 (v0.5.1)
 
 Aplicativo Streamlit de **inventário, conferência e preparação de MDBs** para importação nativa no HDM-4 v2.12.02. Não modifica `objects.dat`/`objects.idx`; ainda não cria um workspace nativo pronto para rodar.
+
+## Versão 0.5.1 — Correção de compatibilidade do ZIP
+
+- A validação da planilha padrão SC-110 aceita `Exports/` na raiz e `HDM4/Exports/` (ou pasta de workspace equivalente), sem renomear ou recompactar o arquivo de origem.
+- Mantém a exigência de um único MDB de rede SC-110, um DAT e um IDX e a validação do cabeçalho Jet. Cenários de restauração não substituem a rede.
+- O fluxo de quadros lógicos e as regras de gravação da v0.5.0 permanecem inalterados.
+- Patch para quem já instalou a v0.5.0: substituir `app.py`, `hdm4_core/workspace.py`, `hdm4_core/__init__.py`, `tests/test_workspace_paths.py` e `README.md`, respeitando os caminhos. Também é possível usar o ZIP completo.
 
 ## Versão 0.5.0 — Atualização seletiva de redes (BNDES1)
 
