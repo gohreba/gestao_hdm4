@@ -4,7 +4,7 @@ Fórmulas são aceitas apenas se o arquivo contiver resultado em cache; erros de
 fórmula nos blocos utilizados interrompem o processamento.
 """
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import PurePosixPath
 import re
@@ -21,6 +21,7 @@ class ExcelContent:
     sheets: dict[str, dict[str, object]]
     formula_errors: list[dict]
     formulas_without_cache: list[dict]
+    percent_cells: set[tuple[str,str]] = field(default_factory=set)
     def cell(self, sheet: str, address: str):
         for name, values in self.sheets.items():
             if name.strip().casefold() == sheet.strip().casefold():
@@ -51,6 +52,21 @@ def read_excel(source: bytes, max_uncompressed: int = 25_000_000) -> ExcelConten
         if "xl/sharedStrings.xml" in z.namelist():
             tree = ET.fromstring(z.read("xl/sharedStrings.xml"))
             strings = [_texts(si) for si in tree.findall(f"{{{MAIN}}}si")]
+        # Percentuais formatados pelo Excel são frações (0.18 = 18%).
+        # Identifica estilos percentuais, sem alterar a leitura legada dos valores.
+        percent_styles = set()
+        if "xl/styles.xml" in z.namelist():
+            styles = ET.fromstring(z.read("xl/styles.xml"))
+            formats = {int(n.attrib["numFmtId"]): n.attrib.get("formatCode", "")
+                       for n in styles.findall(f".//{{{MAIN}}}numFmt")}
+            xfs = styles.find(f"{{{MAIN}}}cellXfs")
+            if xfs is not None:
+                for index, xf in enumerate(xfs):
+                    fmt = int(xf.attrib.get("numFmtId", "0"))
+                    code = re.sub(r'"[^"]*"|\\.', '', formats.get(fmt, ''))
+                    if fmt in (9, 10) or '%' in code:
+                        percent_styles.add(index)
+        percent_cells = set()
         sheets = {}
         errors = []
         uncached = []
@@ -97,5 +113,7 @@ def read_excel(source: bytes, max_uncompressed: int = 25_000_000) -> ExcelConten
                     uncached.append({"aba": name, "celula": addr, "formula": formula.text})
                 if value is not None:
                     cells[addr] = value
+                    if int(el.attrib.get("s", "0")) in percent_styles:
+                        percent_cells.add((name, addr))
             sheets[name] = cells
-        return ExcelContent(sheets=sheets, formula_errors=errors, formulas_without_cache=uncached)
+        return ExcelContent(sheets=sheets, formula_errors=errors, formulas_without_cache=uncached, percent_cells=percent_cells)

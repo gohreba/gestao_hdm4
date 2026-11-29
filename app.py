@@ -11,6 +11,8 @@ import tempfile
 import streamlit as st
 
 from hdm4_core.excel_reader import read_excel
+from hdm4_core.logical_frames import detect
+from hdm4_core.ql_ui import render_ql
 from hdm4_core.validation import build_validation,attach_old_values,SAFE_FIELDS,REVIEW_FIELDS
 from hdm4_core.workspace import inspect_zip,network_bytes
 from hdm4_core.mdb_bridge import MDBError,snapshot,update_and_verify,inspect_tables
@@ -30,21 +32,39 @@ h1,h2,h3{color:#18365c;}
 
 st.sidebar.markdown("## Plataforma Integrada SC")
 st.sidebar.caption("Módulo · Avaliação Econômica / HDM-4")
-st.sidebar.markdown("**Versão:** 0.3.0 — Seções dinâmicas + referências econômicas")
+st.sidebar.markdown("**Versão:** 0.4.0 — Importação inteligente + Quadros Lógicos")
 st.sidebar.info("HDM-4 continua responsável por executar as simulações econômicas. Este módulo prepara a atualização de dados.")
 
 st.title("🛣️ HDM-4 | Atualização de Projetos")
-st.write("Importe o workspace e a planilha padrão, confira os parâmetros e gere um pacote de atualização auditado para o HDM-4.")
+st.write("Importe a planilha padrão ou os quadros lógicos, confira os parâmetros e gere um pacote de atualização auditado para o HDM-4.")
 st.warning("**Estado desta versão:** o pacote contém um MDB atualizado para **reimportação** no HDM-4. Ele **ainda não gera** um `objects.dat` / `objects.idx` modificado e pronto para simulação. A integração nativa está pendente de validação.", icon="⚠️")
 
-step1, stepmap, step2, stepdiag, step3, stepref = st.tabs([
-    "1 · Arquivos", "2 · Mapeamento completo", "3 · Conferência", "4 · Explorar MDBs", "5 · Gerar pacote", "6 · Referências econômicas"])
+step1, stepmap, step2, stepdiag, step3, stepref, stepql = st.tabs([
+    "1 · Arquivos", "2 · Mapeamento completo", "3 · Conferência", "4 · Explorar MDBs", "5 · Gerar pacote", "6 · Referências econômicas", "7 · Quadros Lógicos"])
 with step1:
     a,b=st.columns(2,gap="large")
     with a:
         workspace_file=st.file_uploader("Workspace HDM-4 original (.zip)",type=["zip"],key="workspace")
     with b:
-        excel_file=st.file_uploader("Planilha padrão SC-110 (.xlsx)",type=["xlsx"],key="xlsx")
+        excel_file=st.file_uploader("Planilha de entrada (.xlsx) — padrão SC-110 ou Quadros Lógicos",type=["xlsx"],key="xlsx")
+
+if excel_file:
+    try:
+        candidate_bytes=excel_file.getvalue()
+        candidate_excel=read_excel(candidate_bytes)
+        input_kind=detect(candidate_excel)
+    except Exception as exc:
+        with step1: st.error("Não foi possível interpretar o Excel: "+str(exc))
+        st.stop()
+    if input_kind=="logical":
+        render_ql(st,(step1,stepmap,step2,stepdiag,step3,stepref,stepql),candidate_bytes,candidate_excel,workspace_file)
+        st.stop()
+    if input_kind=="unknown":
+        with step1: st.error("Formato não reconhecido. Utilize a planilha padrão ou uma tabela com cabeçalhos Indicador, Unidade e referências BASE/PROJETO/ATUAL com ano. O formato livre ainda não é interpretado automaticamente.")
+        st.stop()
+    with step1: st.success("Formato reconhecido: planilha padrão SC-110.")
+with stepql:
+    st.info("Para trabalhar com Quadros Lógicos, carregue o Excel correspondente na aba 1; o formato é detectado automaticamente.")
 
 if not workspace_file or not excel_file:
     with step1:

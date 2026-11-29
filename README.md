@@ -1,8 +1,28 @@
-# Plataforma Integrada SC — módulo HDM-4 (v0.3.0)
+# Plataforma Integrada SC — módulo HDM-4 (v0.4.0)
 
 Aplicativo Streamlit de **inventário, conferência e preparação de MDBs** para importação nativa no HDM-4 v2.12.02. Não modifica `objects.dat`/`objects.idx`; ainda não cria um workspace nativo pronto para rodar.
 
-## Versão 0.3.0 — NOVO: seções dinâmicas e cadastro de referências
+## Versão 0.4.0 — Importação inteligente e Quadros Lógicos
+
+**Instalação:** extraia o ZIP na raiz do repositório atual, substitua os arquivos de mesmo nome e mantenha a estrutura de pastas. Commit na branch configurada no Streamlit (normalmente `main`). Não envie arquivos operacionais da SIE ou do HDM-4 ao GitHub. As dependências são `streamlit` e `openpyxl`; Java e o bridge anterior continuam necessários para MDB.
+
+### Fluxo novo
+
+1. Na aba **1 · Arquivos**, carregue a planilha padrão ou o arquivo `Quadros Lógicos - Individuais e Geral.xlsx`. O formato é detectado pelo conteúdo, não pelo nome. O ZIP do workspace é opcional para consulta e edição de indicadores.
+2. Na aba **2 · Mapeamento completo**, consulte os aliases, unidades e natureza do indicador; cadastre equivalências adicionais quando um rótulo não for conhecido. O dicionário adicional pode ser exportado/importado em JSON. A estrutura de cabeçalho deve conter Indicador, Unidade e referências BASE/PROJETO/ATUAL com ano. Não há IA/API externa nem interpretação arbitrária de tabelas livres.
+3. Na aba **3 · Conferência**, selecione projeto e cenário/ano. O volume anual vira VMD por divisão por 365 (convenção do arquivo real; 366 apenas por opção explícita). O total de carga não determina as classes VL/ON/VC1/VC2. Ausências e erros não viram zero; fórmulas são lidas pelo cache salvo no Excel e não executadas.
+4. Na aba **7 · Quadros Lógicos**, consulte indicadores, cadastre nova referência ATUAL vazia, preencha indicadores com evidência ou importe resultados apurados via CSV UTF-8 (`sheet,code,year,value,evidence`). Confira o consolidado, exporte XLSX/CSV/JSON e restaure o histórico usando a mesma planilha de origem. O XLSX normalizado é uma nova apresentação, não uma edição da formatação original. A consolidação segue soma ou média ponderada por extensão PROJETO; LOS não se consolida, e faltantes bloqueiam cálculos. Beneficiários são somados sem deduplicação; custos de manutenção usam a ponderação encontrada no arquivo real, com ressalva de horizontes distintos.
+5. Para MDB, carregue o workspace, vá à aba **4 · Explorar MDBs**, selecione um projeto e uma rede exportada compatível e inspecione `SECTIONS`. Na aba **5 · Gerar pacote**, selecione a referência BASE/ATUAL de IRI, os IDs efetivamente aferidos e informe cada IRI seccional e a evidência. Confirme correspondência e condição inicial; compare antes/depois; gere o pacote apenas quando houver diferença. O driver existente grava uma cópia e reabre o MDB para verificar. O arquivo original permanece intacto. O pacote exige reimportação e homologação no HDM-4.
+6. Opcionalmente, na aba 5 carregue a planilha padrão da mesma rodovia para gerar cópia com apenas o IRI BASE seccional aprovado. Abra, recalcule e salve no Excel antes de reimportar; no fluxo padrão selecione apenas ROUGHNESS. O restante do XLSX é preservado, inclusive caches que podem necessitar recálculo.
+
+### Escopo de escrita e validação
+
+- O fluxo legado mantém os seis campos piloto e referências econômicas da v0.3.0. No fluxo QL, apenas `SECTIONS.ROUGHNESS` é habilitado após confirmação e aferição por seção. Não se distribui automaticamente o IRI agregado pelas seções; PROJETO não altera BASE; tráfego, extensão de obra, velocidade, custos e demais resultados não são gravados. A escrita multi-rodovia depende de exportações compatíveis e homologação de cada rede.
+- Os 216 registros do arquivo real (5 projetos + QL Geral, 12 indicadores × 3 situações) foram interpretados; 28 valores numéricos consolidados comparáveis coincidem, e 8 não são comparáveis por ausência ou falta de regra. SC-110: VMD atual estimado 5.644, IRI atual ausente, carga 18,6% com fonte de 2022. SC-283: VMD PROJETO 4.783, segundo G5. O ZIP original contém somente a rede exportada SC-110 entre as cinco rodovias.
+- A persistência é manual por JSON, não um banco de dados. As alterações do JSON são reaplicadas contra a planilha de origem pelo SHA-256.
+- Foram executados 38 testes Python (incluindo arquivos reais, não publicados no GitHub), compilação Python e compilação Java. A interface Streamlit e a escrita JDBC desta nova rota não foram executadas em nuvem/local neste ambiente; valide primeiro em workspace de teste. O `objects.dat`/`objects.idx` continua intocado.
+
+## Histórico — versão 0.3.0: seções dinâmicas e cadastro de referências
 
 ### Leitura de rede por seções
 
