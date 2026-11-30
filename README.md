@@ -1,3 +1,33 @@
+# Gestão HDM-4 v0.6.0 — Importador semântico de estudos
+
+## Instalação
+Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.0 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
+
+## Rotas de importação
+- Quadros Lógicos: mantém o importador e atualização seletiva em lote da v0.5.2.
+- SC-110 original: mantém a rota legada, apenas se as seções e posições semânticas dos campos de gravação coincidirem com o modelo conhecido.
+- Demais estudos: motor por cabeçalhos, rótulos, unidades e seções (incluindo apóstrofo). Reconhece condições atuais/futuras, anos, cenários, quatro classes de veículos, taxas por intervalo e diferenças com/sem obra. Não pressupõe que qualquer Excel seja integralmente interpretável.
+- Formatos desconhecidos: inventário e associações explícitas aba/célula/indicador/seção/condição/unidade. Exportação/restauração JSON; somente leitura. Ao reutilizar um modelo confirme que a estrutura não mudou.
+
+## Primeiro teste com SC-492
+1. Carregue apenas o Excel na aba 1. O reconhecimento deve indicar 9 seções, 3 rodovias, 65,599 km de rede e 8 blocos de tráfego.
+2. Aba 2: confira parâmetros, condições e células originais; exporte CSV ou JSON. Não confunda extensão total de rede com a obra. Campos não reconhecidos ficam no inventário integral.
+3. Aba 3: confira séries anuais, sem/com obra, atraído/desviado (diferença derivada), resumo original, 24 taxas por período e 46 erros de fórmula. Em S3/2024, série=6.011 e resumo=6.156,1417; ambas as fontes são preservadas e o registro de série é bloqueado. S1' não tem bloco de tráfego próprio. A unidade original do IRI é mm/km; não é convertida automaticamente. Materiais e espessuras repetidos preservam o contexto e linha de grupo.
+4. Aba 6: inventário econômico, manutenção e orçamento com referência original; não altera os MDBs econômicos. O editor histórico completo anterior continua na rota SC-110.
+5. Aba 4: carregue workspace com a rede SC-492 (ou rede correspondente identificada pelo código SC/BR no nome) e inspecione SECTIONS/TRAFFIC. Nome de arquivo sozinho não garante correspondência: confira seções, nomes e extensão. O BNDES1 não contém a rede SC-492.
+6. Aba 5: selecione somente seções com ID exato e comprimento coincidente (tolerância 0,01 km); confirme a correspondência e informe fonte e justificativa. Selecione IRI inicial/atual (confirmação explícita de m/km) e/ou tráfego normal/sem obra. Para tráfego, selecione ano e cenário, política temporal, confirme a correspondência das quatro classes a quatro VEH_ID distintos e a reconciliação cadastral quando aplicável. Não se presume que a classe VL do Excel seja somente automóveis. Os volumes são arredondados conservando o total. Nenhum tráfego com obra ou deslocamento negativo será escrito em AADT. Se uma seção não tem referência válida, desmarque-a ou corrija a fonte. IRI e tráfego podem ser aplicados separadamente. Nesta rota o pacote abrange uma rede selecionada por vez, que pode conter seções de várias rodovias.
+7. Confira a prévia e gere o pacote. A rotina já existente aplica as alterações em cópia e reabre o banco para conferir registros. O pacote deve ser reimportado numa cópia de teste do HDM-4, reexportado e confrontado com a auditoria. Não modifica objects.dat/idx, projetos, taxas, custos, obras ou cenários. Não use como workspace nativo.
+
+## Escopo e validação
+- 73 testes Python passaram localmente, sem saltos, inclusive os três Excels e os workspaces anteriores; compilação Python e Java aprovada.
+- O novo fluxo possui testes sintéticos de cabeçalho deslocado, apóstrofo, deslocamento negativo, ausência de dados, correspondência de classes, consistência de ano e preservação de registros. A gravação real JDBC no novo MDB SC-492 e a reimportação nativa não foram testadas: o workspace correspondente não foi disponibilizado, nem o Streamlit/JDBC está disponível localmente. A interface foi compilada, não executada em navegador.
+- Formatos livres não recebem autorização automática de escrita. Parâmetros rodoviários além do IRI, taxas de crescimento, custos e cenários de projeto são leitura/conferência na nova rota. O inventário econômico é parcial semanticamente, com inventário bruto integral disponível. A rota legada continua com seu escopo anterior.
+- Não publicar planilhas ou bancos operacionais no GitHub. Baixe os modelos e relatórios de sessão para preservá-los; não há armazenamento persistente multiusuário.
+
+---
+
+## Histórico de versões anteriores
+
 # Plataforma Integrada SC — módulo HDM-4 (v0.5.2)
 
 Aplicativo Streamlit de **inventário, conferência e preparação de MDBs** para importação nativa no HDM-4 v2.12.02. Não modifica `objects.dat`/`objects.idx`; ainda não cria um workspace nativo pronto para rodar.

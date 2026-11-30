@@ -34,6 +34,6 @@ def generate_batch(workspace,excel,items,events):
         z.writestr('Auditoria/alteracoes.json',json.dumps(report,ensure_ascii=False,indent=2,default=str))
         f=io.StringIO(); w=csv.DictWriter(f,fieldnames=list(flat[0]),delimiter=';'); w.writeheader(); w.writerows(flat)
         z.writestr('Auditoria/alteracoes.csv',f.getvalue().encode('utf-8-sig'))
-        z.writestr('Entradas/Quadros_logicos.xlsx',excel)
+        z.writestr(('Entradas/Estudo_HDM4.xlsx' if any(i['project']=='Estudo semântico' for i in items) else 'Entradas/Quadros_logicos.xlsx'),excel)
         z.writestr('LEIA-ME.txt','PACOTE DE REDES PARA REIMPORTAÇÃO — NÃO É UM WORKSPACE NATIVO.\nBackup integral; reimporte cada rede na cópia de teste do HDM-4, confira seções, volumes por classe e datas, reexporte e compare com a auditoria. Revise os anos iniciais, vínculos, tráfego gerado/atraído e taxas dos projetos e cenários antes de simular. Nenhum projeto de restauração, RunData, objects.dat/idx, taxas ou parâmetros econômicos foi alterado.\n')
     return out.getvalue()

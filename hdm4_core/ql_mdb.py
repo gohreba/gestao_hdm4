@@ -12,7 +12,7 @@ from .logical_frames import number, usable
 
 
 def matching_networks(workspace, road):
-    if not re.fullmatch(r'SC-\d{3}',road): raise ValueError('Rodovia não identificada ou quadro consolidado.')
+    if not re.fullmatch(r'(?:SC|BR)-\d{3}',road): raise ValueError('Rodovia não identificada ou quadro consolidado.')
     if len(workspace)>MAX_ZIP: raise ValueError('ZIP acima do limite.')
     with ZipFile(BytesIO(workspace)) as z:
         infos=z.infolist()
@@ -22,7 +22,7 @@ def matching_networks(workspace, road):
         for name in names:
             p=PurePosixPath(name.replace('\\','/'))
             if p.is_absolute() or '..' in p.parts: raise ValueError('Caminho inseguro.')
-        return [n for n in names if 'exports' in [p.lower() for p in PurePosixPath(n).parts[:-1]] and n.lower().endswith('.mdb') and re.match(re.escape(road)+r'(?!\d)',PurePosixPath(n).name,re.I) and b'Standard Jet DB' in z.read(n)[:30]]
+        return [n for n in names if 'exports' in [p.lower() for p in PurePosixPath(n.replace('\\','/')).parts[:-1]] and n.lower().endswith('.mdb') and re.match(re.escape(road)+r'(?!\d)',PurePosixPath(n.replace('\\','/')).name,re.I) and b'Standard Jet DB' in z.read(n)[:30]]
 
 
 def iri_plan(record, rows, measurements, confirmed, evidence):
