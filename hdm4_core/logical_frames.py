@@ -83,8 +83,11 @@ def header(row):
         elif t=='logica da intervencao': result['logic']=c
         else:
             year=re.search(r'\b(19\d\d|20\d\d|21\d\d)\b',t)
-            kinds=[k for k in ('base','projeto','atual') if k in t.split()]
-            if year and len(kinds)==1: refs[c]=(kinds[0].upper(),int(year[1]))
+            # 'Situação Alvo' é a meta de projeto, não uma observação atual.
+            # Normalizar aliases antes de verificar ambiguidade.
+            aliases={'base':'BASE','projeto':'PROJETO','alvo':'PROJETO','atual':'ATUAL'}
+            kinds={aliases[k] for k in t.split() if k in aliases}
+            if year and len(kinds)==1: refs[c]=(next(iter(kinds)),int(year[1]))
     if len(set(refs.values())) != len(refs): raise ValueError('Referências duplicadas no cabeçalho.')
     return result,refs
 
@@ -111,6 +114,10 @@ def interpret(excel, overrides=None):
         if not candidate:
             warnings.append(f'{sheet}: sem cabeçalho de indicadores/referências reconhecido.'); continue
         i,h,refs=candidate
+        for c,v in rows[i].items():
+            t=norm(v)
+            if c not in refs and 'situacao' in t.split() and re.search(r'\b(?:19|20|21)\d{2}\b',t):
+                warnings.append(f'{sheet}: referência não reconhecida em {c}{i}: {v!r}. Revise o cabeçalho antes de usar os dados.')
         title=' '.join(str(v) for j,row in rows.items() if j<i for v in row.values() if isinstance(v,str)) or sheet
         # primeiro código da rodovia no título: pode haver uma rodovia de entroncamento depois.
         road_match=re.search(r'\bSC\s*[-–]?\s*(\d{3})\b',title,re.I) or re.search(r'\bSC\s*[-–]?\s*(\d{3})\b',sheet,re.I)

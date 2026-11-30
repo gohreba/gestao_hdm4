@@ -64,6 +64,7 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
         days=st.radio('Base anual para converter volume em VMD', [365,366],horizontal=True,key='ql_days',help='O Excel de referência utiliza 365 dias inclusive em 2024. Altere somente se a fonte exigir.')
         all_data=records+derive(records,days)
         sheet=st.selectbox('Projeto / quadro',sorted({r.sheet for r in records}),key='ql_filter_sheet'); refs=sorted({(r.scenario,r.year) for r in all_data if r.sheet==sheet}); ref=st.selectbox('Referência',refs,format_func=lambda x:f'{x[0]} {x[1]}',key='ql_filter_ref')
+        st.caption('Referências ALVO do Excel são normalizadas como PROJETO (meta prevista, não valor aferido).')
         selected=[r for r in all_data if r.sheet==sheet and (r.scenario,r.year)==ref]
         st.dataframe([{'Indicador':r.label,'Valor':r.value,'Unidade':r.unit,'Tipo':r.kind,'Situação':r.status,'Origem':r.cell,'Alerta':r.note} for r in selected],hide_index=True,use_container_width=True)
         for r in selected:

@@ -1,7 +1,11 @@
-# Gestão HDM-4 v0.6.0 — Importador semântico de estudos
+# Gestão HDM-4 v0.6.1 — Importador semântico de estudos
+
+## Correção v0.6.1 — referências de quadros lógicos
+
+`Situação Alvo (2024)` passa a ser normalizada como `PROJETO 2024`; `Situação Atual (2021)` permanece `ATUAL 2021`. Os filtros de conferência e os quadros individuais incluem ambas. A gravação de tráfego permanece restrita à referência ATUAL; metas não são tratadas como medições. Cabeçalhos de situação com ano não reconhecidos são sinalizados. A correção foi testada com uma planilha sintética reproduzindo os cabeçalhos e valores visíveis na captura enviada, não com o novo XLSX original, que não foi anexado. Os formatos anteriores permanecem disponíveis. Após atualizar o código, recarregue o Excel.
 
 ## Instalação
-Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.0 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
+Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.1 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
 
 ## Rotas de importação
 - Quadros Lógicos: mantém o importador e atualização seletiva em lote da v0.5.2.
