@@ -7,7 +7,7 @@ from .logical_frames import usable
 from .ql_mdb import matching_networks
 from .workspace import network_bytes
 from .mdb_bridge import network_snapshot
-from .traffic_update import section_rows,base_profile,proposal,traffic_plan,iri_edits,reference,vehicle_key,num
+from .traffic_update import section_rows,base_profile,proposal,traffic_plan,iri_edits,reference,reference_options,vehicle_key,num
 from .network_package import generate_batch
 from .ql_standard import overlay_iri
 from .validation import PlannedChange
@@ -73,10 +73,14 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                     by=section_rows(data['SECTIONS']); ids=list(by)
                     if not ids: raise ValueError('Rede sem seções.')
                 except Exception as e: st.error(str(e)); all_valid=False; continue
-                years=sorted({r.year for r in records if r.sheet==p and r.scenario=='ATUAL'},reverse=True)
-                if not years: st.warning('Nenhuma referência ATUAL disponível.'); all_valid=False; continue
-                year=st.selectbox('Referência ATUAL',years,key=key+'year')
-                refs=reference(records,p,year,days); aad=refs.get('AADT'); hs=refs.get('HEAVY_SHARE'); iri=refs.get('IRI')
+                options=reference_options(records,p)
+                if not options: st.warning('Nenhuma referência disponível.'); all_valid=False; continue
+                scenario,year=st.selectbox('Referência do quadro lógico',options,format_func=lambda x:f'{x[0]} {x[1]}',key=key+'reference_v062')
+                # Isolate all inputs and approvals by scenario AND year, never transfer a prior approval.
+                key+=f'_{scenario}_{year}_'
+                refs=reference(records,p,year,days,scenario=scenario); aad=refs.get('AADT'); hs=refs.get('HEAVY_SHARE'); iri=refs.get('IRI')
+                if scenario=='PROJETO': st.warning('PROJETO / ALVO: valores previstos. A aplicação ao tráfego da rede constitui uma hipótese de simulação, não uma aferição nem uma atualização automática da alternativa de projeto. Utilize uma cópia de teste.')
+                elif scenario=='BASE': st.info('BASE: referência histórica; não representa necessariamente a condição atual da rodovia.')
                 a,b,c=st.columns(3); a.metric('VMD do quadro',f'{aad.value:,.0f}'.replace(',','.') if aad else 'Ausente'); b.metric('Carga do quadro',f'{hs.value:.2f}%' if hs else 'Ausente'); c.metric('IRI do quadro',f'{iri.value:.2f}' if iri else 'Ausente')
                 for r in (aad,hs,iri):
                     if r: st.caption(f'{r.code} · {r.sheet}!{r.cell or "referência editada"} · {r.note} · Fonte: {r.source}')
@@ -85,7 +89,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 do_iri=st.checkbox('Atualizar IRI por seção (somente aferido)',key=key+'iri',value=False)
                 st.caption('Taxas de crescimento, tráfego gerado/atraído e demais dados dos cenários de projeto: preservados nesta versão.')
                 if not(vmd or comp or do_iri): st.warning('Selecione pelo menos um parâmetro.'); all_valid=False; continue
-                edits=[]; policy={'referencia':year,'dias_por_ano':days,'vmd':vmd,'composicao':comp,'iri':do_iri}; before={'SECTIONS':data['SECTIONS']}; ready=True
+                edits=[]; policy={'referencia':year,'referencia_cenario':scenario,'natureza_referencia':'projetada' if scenario=='PROJETO' else ('historica' if scenario=='BASE' else 'atual_informada'),'dias_por_ano':days,'vmd':vmd,'composicao':comp,'iri':do_iri}; before={'SECTIONS':data['SECTIONS']}; ready=True
                 if vmd or comp:
                     before['TRAFFIC']=data['TRAFFIC']; st.caption('Selecione somente as seções que pertencem ao trecho de referência. As seções com apóstrofo podem representar segmentos adicionais: não presuma que fazem parte do projeto.')
                     st.dataframe([{k:r.get(k) for k in ('ID','SECT_ID','SECT_NAME','LENGTH','MT_AADT','AADT_YEAR','NM_AADT')} for r in data['SECTIONS']],hide_index=True,use_container_width=True)
@@ -110,7 +114,9 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                                 policy['diagnostico_vinculo']=diagnostics; policy['reconciliar']=reconcile
                             profiles={s:base_profile(by[s],data['TRAFFIC'],reconcile) for s in selected}
                             length=sum(num(by[s]['LENGTH'],'LENGTH') for s in selected)
-                            lengths=[r for r in records if r.sheet==p and r.scenario=='PROJETO' and r.code in ('RESTORED_KM','PAVED_KM') and usable(r)]
+                            project_years=sorted({r.year for r in records if r.sheet==p and r.scenario=='PROJETO'})
+                            length_year=year if scenario=='PROJETO' else (project_years[0] if len(project_years)==1 else None)
+                            lengths=[r for r in records if r.sheet==p and r.scenario=='PROJETO' and r.year==length_year and r.code in ('RESTORED_KM','PAVED_KM') and usable(r)]
                             ql_length=sum(r.value for r in lengths)
                             st.caption(f'Extensão selecionada: {length:.3f} km; extensão de projeto no quadro: {ql_length:.3f} km' if ql_length else f'Extensão selecionada: {length:.3f} km')
                             if ql_length and abs(length-ql_length)>max(.05,.01*ql_length): st.warning('A extensão selecionada diverge da extensão do quadro. Confira se as seções adicionais realmente devem receber os valores; registre a justificativa.')
@@ -118,7 +124,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                             if vmd:
                                 st.caption('Hipótese assistida: VMD agregado interpretado como média por extensão das seções selecionadas; preserva inicialmente a proporção relativa dos volumes originais. Confirme se essa metodologia é apropriada ao indicador.')
                                 targets0=proposal(data['SECTIONS'],selected,aad.value,{s:sum(profiles[s][2]) for s in selected} if reconcile else None)
-                                kid=sha256(json.dumps([selected,year,aad.value,targets0]).encode()).hexdigest()[:12]
+                                kid=sha256(json.dumps([selected,scenario,year,aad.value,targets0]).encode()).hexdigest()[:12]
                                 targets={s:int(st.number_input(f'{s} · VMD proposto (veíc./dia)',min_value=1,max_value=2000000,value=targets0[s],step=1,key=key+kid+s)) for s in selected}
                                 length=sum(num(by[s]['LENGTH'],'LENGTH') for s in selected)
                                 avg=sum(targets[s]*by[s]['LENGTH'] for s in selected)/length
@@ -138,14 +144,17 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                             if any(len(profiles[s][3])>len(profiles[s][1]) for s in selected): st.warning('Há outros anos no perfil de tráfego. A atualização atua somente nas linhas do ano-base; séries posteriores são preservadas e devem ser conferidas.')
                             if mode!='same': st.warning('A política temporal pode afetar a projeção. Confira o ano de início e as alternativas do projeto antes de simular.')
                             ev=st.text_area('Justificativa e evidência do tráfego (fonte, data, hipóteses e representatividade)',key=key+'evtraf')
-                            approval=sha256(json.dumps([year,selected,targets,sorted(heavy or [],key=str),share,mode,ev,days,reconcile],ensure_ascii=False).encode()).hexdigest()[:12]
+                            approval=sha256(json.dumps([scenario,year,selected,targets,sorted(heavy or [],key=str),share,mode,ev,days,reconcile],ensure_ascii=False).encode()).hexdigest()[:12]
+                            project_ok=True
+                            if scenario=='PROJETO':
+                                project_ok=st.checkbox('Confirmo que utilizarei os valores PROJETO/ALVO como hipótese projetada de tráfego em uma cópia de simulação, não como dados aferidos.',key=key+'project_ok'+approval)
                             confirm=st.checkbox('Aprovo a correspondência das seções, a interpretação do VMD/carga e o tratamento temporal como entrada do modelo.',key=key+'oktraf'+approval)
-                            policy.update({'ano_modo':mode,'targets':targets,'classes_carga':list(heavy or []),'percentual_carga':share,'fonte_trafego':ev,'referencias_ql':[r.asdict() for r in (aad,hs) if r]})
+                            policy.update({'ano_modo':mode,'targets':targets,'classes_carga':list(heavy or []),'percentual_carga':share,'fonte_trafego':ev,'hipotese_projetada_confirmada':scenario=='PROJETO' and project_ok,'referencias_ql':[r.asdict() for r in (aad if vmd else None,hs if comp else None) if r]})
                             origin=' | '.join([f'{r.sheet}!{r.cell} {r.scenario} {r.year}: {r.value}; {r.note}' for r in (aad if vmd else None,hs if comp else None) if r])+f' | política={mode}; reconciliar={reconcile} | {ev}'
-                            if confirm and ev.strip():
+                            if confirm and ev.strip() and project_ok:
                                 plan,prev=traffic_plan(data['SECTIONS'],data['TRAFFIC'],targets,heavy,share,year,mode,origin,True,reconcile)
                                 edits.extend(plan); st.dataframe(prev,hide_index=True,use_container_width=True)
-                            else: st.info('Preencha a evidência e confirme a política de tráfego para gerar a prévia.'); ready=False
+                            else: st.info('Preencha a evidência e confirme a política de tráfego (e a hipótese projetada, quando aplicável) para gerar a prévia.'); ready=False
                         except Exception as e: st.warning(str(e)); ready=False
                 if do_iri:
                     iri_choices=[r for r in records if r.sheet==p and r.code=='IRI' and r.scenario in ('BASE','ATUAL')]
@@ -170,7 +179,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                     else: st.info('Selecione seções, preencha IRI e evidência e confirme.'); ready=False
                 if edits:
                     st.write('Alterações físicas propostas'); st.dataframe([{'Tabela':e.table,'Chave':str(e.key),'Campo':e.field,'Antes':e.before,'Depois':e.after} for e in edits],hide_index=True,use_container_width=True)
-                if not edits: st.warning('Nenhuma alteração efetiva aprovada neste projeto.'); ready=False
+                if not edits: st.warning('Nenhuma alteração efetiva aprovada neste projeto. Confira as confirmações e a prévia. Se todos os valores já coincidirem com o MDB, retire este projeto do pacote; não há alteração a gravar.'); ready=False
                 if ready: items.append({'road':road,'project':p,'path':path,'before':before,'edits':edits,'policy':policy})
                 all_valid=all_valid and ready
         st.divider(); st.caption('Todos os projetos selecionados precisam estar aprovados. A geração grava somente cópias temporárias e confere os valores após reabrir os MDBs. Os projetos de restauração e os objetos nativos permanecem intactos.')
@@ -183,4 +192,4 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 state['net_package']={'id':pid,'data':content}; st.success('Todos os MDBs foram gravados em cópias e verificados. Pacote disponível.')
             except Exception as e: st.error('Pacote integralmente cancelado: '+str(e))
         pkg=state.get('net_package')
-        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v052.zip',mime='application/zip',key='net_download_'+token)
+        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v062.zip',mime='application/zip',key='net_download_'+token)

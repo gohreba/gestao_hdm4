@@ -34,7 +34,7 @@ h1,h2,h3{color:#18365c;}
 
 st.sidebar.markdown("## Plataforma Integrada SC")
 st.sidebar.caption("Módulo · Avaliação Econômica / HDM-4")
-st.sidebar.markdown("**Versão:** 0.6.1 — Importador semântico de estudos HDM-4")
+st.sidebar.markdown("**Versão:** 0.6.2 — Importador semântico de estudos HDM-4")
 st.sidebar.info("HDM-4 continua responsável por executar as simulações econômicas. Este módulo prepara a atualização de dados.")
 
 st.title("🛣️ HDM-4 | Atualização de Projetos")

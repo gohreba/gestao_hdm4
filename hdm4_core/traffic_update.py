@@ -165,6 +165,18 @@ def check_changes(before,after,edits):
                 if not ok: raise ValueError(f'{table} {k}.{c}: esperado {wanted!r}, lido {actual!r}.')
     if seen!=set(planned): raise ValueError('Nem todas as alterações foram verificadas.')
 
-def reference(records,project,year,days=365):
+REFERENCE_SCENARIOS = ('ATUAL', 'PROJETO', 'BASE')
+
+def reference_options(records, project):
+    """Keep scenario and year together, including when years coincide.
+
+    Default to the latest ATUAL when available, not a projected target.
+    """
+    refs={(r.scenario,r.year) for r in records if r.sheet==project and not r.consolidated and r.scenario in REFERENCE_SCENARIOS}
+    return sorted(refs,key=lambda x:(REFERENCE_SCENARIOS.index(x[0]),-x[1]))
+
+def reference(records,project,year,days=365,scenario='ATUAL'):
+    if scenario not in REFERENCE_SCENARIOS: raise ValueError('Cenário de referência desconhecido.')
     allrows=records+derive(records,days)
-    return {r.code:r for r in allrows if r.sheet==project and r.scenario=='ATUAL' and r.year==year and not r.consolidated and usable(r)}
+    return {r.code:r for r in allrows if r.sheet==project and r.scenario==scenario and r.year==year and not r.consolidated and usable(r)}
+

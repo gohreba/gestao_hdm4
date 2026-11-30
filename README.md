@@ -1,11 +1,20 @@
-# Gestão HDM-4 v0.6.1 — Importador semântico de estudos
+# Gestão HDM-4 v0.6.2 — Importador semântico de estudos
 
-## Correção v0.6.1 — referências de quadros lógicos
+## Correção v0.6.2 — referências na aba 5
 
-`Situação Alvo (2024)` passa a ser normalizada como `PROJETO 2024`; `Situação Atual (2021)` permanece `ATUAL 2021`. Os filtros de conferência e os quadros individuais incluem ambas. A gravação de tráfego permanece restrita à referência ATUAL; metas não são tratadas como medições. Cabeçalhos de situação com ano não reconhecidos são sinalizados. A correção foi testada com uma planilha sintética reproduzindo os cabeçalhos e valores visíveis na captura enviada, não com o novo XLSX original, que não foi anexado. Os formatos anteriores permanecem disponíveis. Após atualizar o código, recarregue o Excel.
+- A aba Gerar pacote oferece referências BASE, ATUAL e PROJETO (inclusive ALVO normalizado). A chave é o par cenário/ano: referências do mesmo ano permanecem distintas. O padrão é a referência ATUAL mais recente, se disponível.
+- Selecione PROJETO 2024 para simular o tráfego previsto. Para SC-110, o exemplo da captura (G4 = 2.207.155 veículos/ano, convenção de 365 dias) resulta em 6.047 veículos/dia. O IRI e a participação de carga ausentes não são inventados. A seleção de IRI medido permanece independente e exige evidência seccional.
+- Inspecione a rede, selecione as seções válidas, confirme a distribuição/reconciliação e escolha a política temporal. Se o ano do MDB diferir de 2024, alinhar o ano de tráfego só é permitido quando a estrutura comporta a alteração; manter o ano original é apenas hipótese de cenário. Não confunda esse procedimento com atualização automática da alternativa de projeto ou dos anos da análise econômica.
+- PROJETO exige confirmação explícita de uso como hipótese projetada em cópia de simulação, além da justificativa e confirmação usuais. Os campos de entrada e aprovações são isolados por cenário e ano; a auditoria registra cenário, ano, natureza projetada e células de origem. A geração continua bloqueada sem alterações efetivas ou enquanto algum projeto selecionado não estiver aprovado. Se um projeto já estiver atualizado, retire-o do pacote e não force alterações.
+- 85 testes automatizados aprovados localmente (seis novos, incluindo a execução da lógica da aba 5 com interface e gravação simuladas). O XLSX Atual 2021/Alvo 2024 foi reproduzido a partir das capturas; não foi disponibilizado o original. Não houve execução em navegador nem gravação JDBC real nesta correção. Reimporte e confira em cópia de teste. O workspace, os MDBs de projeto, os objetos nativos e as taxas de crescimento não são modificados.
+- Patch sobre a v0.6.1: substituir os seis arquivos, mantendo os caminhos. Alternativamente, instalar o ZIP completo. Recarregar o Excel e inspecionar novamente os MDBs.
+
+## Correção v0.6.1 — referências de quadros lógicos (histórico)
+
+`Situação Alvo (2024)` passa a ser normalizada como `PROJETO 2024`; `Situação Atual (2021)` permanece `ATUAL 2021`. Os filtros de conferência e os quadros individuais incluem ambas. Na v0.6.1 a gravação de tráfego era restrita à referência ATUAL; essa restrição foi revista na v0.6.2, sem tratar metas como medições. Cabeçalhos de situação com ano não reconhecidos são sinalizados. A correção foi testada com uma planilha sintética reproduzindo os cabeçalhos e valores visíveis na captura enviada, não com o novo XLSX original, que não foi anexado. Os formatos anteriores permanecem disponíveis. Após atualizar o código, recarregue o Excel.
 
 ## Instalação
-Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.1 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
+Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.2 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
 
 ## Rotas de importação
 - Quadros Lógicos: mantém o importador e atualização seletiva em lote da v0.5.2.
