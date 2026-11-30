@@ -39,28 +39,47 @@ def indexed(table,rows):
 def section_rows(sections):
     ix=indexed('SECTIONS',sections); result={str(k[0]):r for k,r in ix.items()}
     if len(result)!=len(ix) or len({s.casefold() for s in result})!=len(result): raise ValueError('SECT_ID ambíguo na rede.')
+    if any('ID' in r for r in sections):
+        ids=[integer(r.get('ID'),'SECTIONS.ID') for r in sections]
+        if len(set(ids))!=len(ids) or min(ids)<=0: raise ValueError('SECTIONS.ID ausente, duplicado ou inválido.')
     return result
 
 def vehicle_key(r): return (r['VEH_ID'],r['VEH_CAT'])
 
-def base_profile(section,traffic):
-    sid=str(section['SECT_ID']); year=integer(section.get('AADT_YEAR'),f'{sid} AADT_YEAR')
-    all_rows=[r for r in traffic if str(r.get('SEC_ID'))==sid]
-    if not all_rows: raise ValueError(f'{sid}: nenhuma linha TRAFFIC com SEC_ID correspondente.')
-    base=[r for r in all_rows if integer(r.get('YEAR'),f'{sid} TRAFFIC.YEAR')==year]
-    if not base: raise ValueError(f'{sid}: não há tráfego no ano inicial {year}; confira a tabela TRAFFIC.')
+def base_profile(section,traffic,reconcile=False):
+    sid=str(section['SECT_ID']); declared=integer(section.get('AADT_YEAR'),f'{sid} AADT_YEAR')
+    # HDM-4 BNDES1: ID is the numeric export key, not the display SECT_ID.
+    numeric='ID' in section
+    link=integer(section['ID'],f'{sid} ID') if numeric else sid
+    all_rows=[r for r in traffic if (r.get('SEC_ID')==link if numeric else str(r.get('SEC_ID'))==sid)]
+    if not all_rows: raise ValueError(f'{sid}: nenhuma linha TRAFFIC com SEC_ID correspondente a {link!r}.')
+    if numeric:
+        # In the inspected export, cat 0 contains motorized volumes and cat 2/3 are zero.
+        # Do not infer the meaning of other nonzero categories.
+        if any(integer(r.get('VEH_CAT'),f'{sid} VEH_CAT') not in (0,2,3) for r in all_rows): raise ValueError(f'{sid}: categoria de tráfego desconhecida; mapeamento necessário.')
+        other=[r for r in all_rows if r['VEH_CAT']!=0]
+        if any(num(r.get('AADT'),f'{sid} AADT adicional')!=0 for r in other): raise ValueError(f'{sid}: categorias adicionais com tráfego não nulo; requer mapeamento específico.')
+        all_rows=[r for r in all_rows if r['VEH_CAT']==0]
+    if not all_rows: raise ValueError(f'{sid}: nenhum perfil motorizado.')
+    years={integer(r.get('YEAR'),f'{sid} TRAFFIC.YEAR') for r in all_rows}
+    year=declared
+    if declared not in years:
+        if not (numeric and reconcile and len(years)==1): raise ValueError(f'{sid}: AADT_YEAR={declared}, anos TRAFFIC={sorted(years)}. Reconciliação explícita necessária (somente perfil de ano único).')
+        year=next(iter(years))
+    base=[r for r in all_rows if r['YEAR']==year]
     if len({vehicle_key(r) for r in base})!=len(base): raise ValueError(f'{sid}: classes duplicadas no ano inicial.')
     vals=[num(r.get('AADT'),f'{sid} AADT') for r in base]
     total=num(section.get('MT_AADT'),f'{sid} MT_AADT')
-    if min(vals)<0 or total<0 or abs(sum(vals)-total)>max(1,1e-6*total): raise ValueError(f'{sid}: soma TRAFFIC ({sum(vals):g}) difere de MT_AADT ({total:g}); confira se a tabela inclui veículos não motorizados ou outra referência.')
-    if total<=0 or sum(vals)<=0: raise ValueError(f'{sid}: não existe perfil positivo para distribuição proporcional.')
+    if min(vals)<0 or total<0: raise ValueError(f'{sid}: volume negativo.')
+    if abs(sum(vals)-total)>max(1,1e-6*total) and not (numeric and reconcile and len(years)==1): raise ValueError(f'{sid}: soma TRAFFIC ({sum(vals):g}) difere de MT_AADT ({total:g}); reconciliação explícita necessária.')
+    if sum(vals)<=0 or (total<=0 and not (numeric and reconcile)): raise ValueError(f'{sid}: não existe perfil positivo para distribuição proporcional.')
     return year,base,vals,all_rows
 
-def proposal(sections,selected,target):
+def proposal(sections,selected,target,original_totals=None):
     by=section_rows(sections)
     if not selected or len(set(selected))!=len(selected) or any(s not in by for s in selected): raise ValueError('Seleção de seções inválida.')
     lengths=[num(by[s].get('LENGTH'),f'{s} LENGTH') for s in selected]
-    old=[num(by[s].get('MT_AADT'),f'{s} MT_AADT') for s in selected]
+    old=[num(original_totals[s] if original_totals is not None else by[s].get('MT_AADT'),f'{s} VMD original') for s in selected]
     if min(lengths)<=0 or min(old)<=0: raise ValueError('Extensões e VMD originais devem ser positivos.')
     if num(target,'VMD alvo')<=0: raise ValueError('VMD alvo deve ser positivo.')
     mean=sum(l*v for l,v in zip(lengths,old))/sum(lengths)
@@ -81,7 +100,7 @@ def add_edit(edits,table,row,field,after,source):
     before=num(row.get(field),f'{table}.{field}'); after=num(after,f'{table}.{field}')
     if not isclose(before,after,rel_tol=0,abs_tol=1e-8): edits.append(Edit(table,dict(zip(KEYS[table],identity(table,row))),field,before,after,source))
 
-def traffic_plan(sections,traffic,targets,heavy_classes=None,share=None,ref_year=None,year_mode='same',source='',confirmed=False):
+def traffic_plan(sections,traffic,targets,heavy_classes=None,share=None,ref_year=None,year_mode='same',source='',confirmed=False,reconcile=False):
     """Only explicitly selected sections; exact links; one reference-year shift only if no other years exist."""
     if not confirmed or not source.strip(): raise ValueError('Confirmação e evidência da hipótese de tráfego obrigatórias.')
     if year_mode not in ('same','scenario','advance'): raise ValueError('Modo temporal inválido.')
@@ -90,13 +109,13 @@ def traffic_plan(sections,traffic,targets,heavy_classes=None,share=None,ref_year
     if share is not None and (not 0<=num(share,'Carga %')<=100 or heavy_classes is None): raise ValueError('Informe percentual e classes de carga.')
     edits=[]; preview=[]
     for sid,target in targets.items():
-        row=by[sid]; year,base,vals,all_rows=base_profile(row,traffic)
+        row=by[sid]; year,base,vals,all_rows=base_profile(row,traffic,reconcile)
         if ref_year is None: raise ValueError('Referência temporal obrigatória.')
         ref_year=integer(ref_year,'Ano de referência')
         if not 1900<=ref_year<=2199: raise ValueError('Ano de referência inválido.')
         if year!=ref_year and year_mode=='same': raise ValueError(f'{sid}: ano do MDB {year} difere da referência {ref_year}; escolha uma política temporal explícita.')
         if year!=ref_year and year_mode=='advance' and len(all_rows)!=len(base): raise ValueError(f'{sid}: múltiplos anos de tráfego; não é seguro alterar o ano inicial automaticamente.')
-        total=integer(row['MT_AADT'],'MT_AADT original (composição sem alteração de VMD)') if target is None else integer(target,'VMD novo')
+        total=integer(sum(vals) if reconcile and 'ID' in row else row['MT_AADT'],'VMD original (composição sem alteração de VMD)') if target is None else integer(target,'VMD novo')
         if not 0<total<=2_000_000: raise ValueError(f'{sid}: VMD fora da faixa.')
         heavy=[i for i,r in enumerate(base) if vehicle_key(r) in (heavy_classes or set())]
         other=[i for i in range(len(base)) if i not in heavy]
@@ -108,7 +127,7 @@ def traffic_plan(sections,traffic,targets,heavy_classes=None,share=None,ref_year
                 for i,v in zip(inds,allocate(amount,[vals[j] for j in inds])): new[i]=v
         add_edit(edits,'SECTIONS',row,'MT_AADT',total,source)
         newyear=ref_year if year_mode=='advance' else year
-        if newyear!=year: add_edit(edits,'SECTIONS',row,'AADT_YEAR',newyear,source)
+        if newyear!=row['AADT_YEAR']: add_edit(edits,'SECTIONS',row,'AADT_YEAR',newyear,source)
         for r,v,old in zip(base,new,vals):
             add_edit(edits,'TRAFFIC',r,'AADT',v,source)
             if newyear!=year: add_edit(edits,'TRAFFIC',r,'YEAR',newyear,source)

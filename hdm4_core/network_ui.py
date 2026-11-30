@@ -88,12 +88,27 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 edits=[]; policy={'referencia':year,'dias_por_ano':days,'vmd':vmd,'composicao':comp,'iri':do_iri}; before={'SECTIONS':data['SECTIONS']}; ready=True
                 if vmd or comp:
                     before['TRAFFIC']=data['TRAFFIC']; st.caption('Selecione somente as seções que pertencem ao trecho de referência. As seções com apóstrofo podem representar segmentos adicionais: não presuma que fazem parte do projeto.')
-                    st.dataframe([{k:r.get(k) for k in ('SECT_ID','SECT_NAME','LENGTH','MT_AADT','AADT_YEAR','NM_AADT')} for r in data['SECTIONS']],hide_index=True,use_container_width=True)
+                    st.dataframe([{k:r.get(k) for k in ('ID','SECT_ID','SECT_NAME','LENGTH','MT_AADT','AADT_YEAR','NM_AADT')} for r in data['SECTIONS']],hide_index=True,use_container_width=True)
                     selected=st.multiselect('Seções de tráfego a atualizar',ids,key=key+'secs')
                     if not selected: st.info('Selecione e confira as seções de tráfego.'); ready=False
                     else:
                         try:
-                            profiles={s:base_profile(by[s],data['TRAFFIC']) for s in selected}
+                            numeric=all('ID' in by[s] for s in selected)
+                            reconcile=False
+                            if numeric:
+                                st.caption('Vínculo numérico: SECTIONS.ID = TRAFFIC.SEC_ID. Categoria 0: perfil motorizado; categorias 2/3 só são excluídas quando todos os seus volumes são zero.')
+                                diagnostics=[]
+                                for sid in selected:
+                                    rr=by[sid]; yy,bb,vv,_=base_profile(rr,data['TRAFFIC'],True)
+                                    diagnostics.append({'Seção':sid,'ID':rr['ID'],'Ano SECTIONS':rr['AADT_YEAR'],'Ano TRAFFIC':yy,'VMD SECTIONS':rr['MT_AADT'],'VMD TRAFFIC (cat 0)':sum(vv)})
+                                st.dataframe(diagnostics,hide_index=True,use_container_width=True)
+                                mismatch=any(d['Ano SECTIONS']!=d['Ano TRAFFIC'] or abs(d['VMD SECTIONS']-d['VMD TRAFFIC (cat 0)'])>1 for d in diagnostics)
+                                if mismatch:
+                                    st.warning('O cadastro SECTIONS diverge do perfil TRAFFIC. Se aprovado, serão usados os volumes por classe como base; o total e o ano de SECTIONS serão reconciliados com a política temporal escolhida. Categorias adicionais de volume zero permanecem intactas.')
+                                    reconcile=st.checkbox('Confirmo usar TRAFFIC (categoria 0) como referência original e reconciliar SECTIONS.MT_AADT/AADT_YEAR.',key=key+'reconcile'+sha256(json.dumps(diagnostics,default=str).encode()).hexdigest()[:12])
+                                    if not reconcile: raise ValueError('Confirme a reconciliação acima somente após conferir os dados no HDM-4.')
+                                policy['diagnostico_vinculo']=diagnostics; policy['reconciliar']=reconcile
+                            profiles={s:base_profile(by[s],data['TRAFFIC'],reconcile) for s in selected}
                             length=sum(num(by[s]['LENGTH'],'LENGTH') for s in selected)
                             lengths=[r for r in records if r.sheet==p and r.scenario=='PROJETO' and r.code in ('RESTORED_KM','PAVED_KM') and usable(r)]
                             ql_length=sum(r.value for r in lengths)
@@ -102,7 +117,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                             policy['secoes_trafego']=selected; policy['extensao_selecionada_km']=length; policy['extensao_ql_projeto_km']=ql_length
                             if vmd:
                                 st.caption('Hipótese assistida: VMD agregado interpretado como média por extensão das seções selecionadas; preserva inicialmente a proporção relativa dos volumes originais. Confirme se essa metodologia é apropriada ao indicador.')
-                                targets0=proposal(data['SECTIONS'],selected,aad.value)
+                                targets0=proposal(data['SECTIONS'],selected,aad.value,{s:sum(profiles[s][2]) for s in selected} if reconcile else None)
                                 kid=sha256(json.dumps([selected,year,aad.value,targets0]).encode()).hexdigest()[:12]
                                 targets={s:int(st.number_input(f'{s} · VMD proposto (veíc./dia)',min_value=1,max_value=2000000,value=targets0[s],step=1,key=key+kid+s)) for s in selected}
                                 length=sum(num(by[s]['LENGTH'],'LENGTH') for s in selected)
@@ -110,25 +125,25 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                                 st.caption(f'Extensão selecionada: {length:.3f} km | média ponderada: {avg:.2f} | alvo: {aad.value:.2f} veíc./dia')
                                 if abs(avg-aad.value)>1: raise ValueError('A média ponderada deve corresponder ao VMD do quadro (tolerância 1 veíc./dia).')
                             else:
-                                targets={s:None for s in selected}; st.caption('Somente composição: o VMD original de cada seção será preservado.')
+                                targets={s:None for s in selected}; st.caption('Somente composição: o total original do perfil de cada seção será preservado; se aprovada a reconciliação, SECTIONS receberá esse total.')
                             classes=sorted({vehicle_key(r) for _,base,_,_ in profiles.values() for r in base},key=str)
                             heavy=None; share=None
                             if comp:
                                 heavy=set(st.multiselect('Quais classes correspondem aos veículos de carga?',classes,format_func=lambda x:f'VEH_ID={x[0]} | VEH_CAT={x[1]}',key=key+'heavy'))
                                 share=hs.value
                                 st.warning('A participação de carga do quadro será aplicada a cada seção selecionada como hipótese, preservando as proporções internas de cada grupo. Ônibus não devem ser classificados como carga salvo definição expressa da fonte.')
-                            modes={'same':'Exigir que o ano-base do MDB seja igual ao ano da referência','advance':'Alinhar o ano-base do MDB à referência (somente se cada seção tiver um único ano de tráfego)','scenario':'Manter o ano original e usar os volumes como hipótese de cenário (não representa atualização cronológica)'}
+                            modes={'same':'Exigir que o ano-base do MDB seja igual ao ano da referência','advance':'Alinhar o ano-base do MDB à referência (somente se cada seção tiver um único ano no perfil motorizado)','scenario':'Manter o ano original e usar os volumes como hipótese de cenário (não representa atualização cronológica)'}
                             mode=st.radio('Tratamento do ano-base do tráfego',list(modes),format_func=modes.get,key=key+'mode')
                             st.caption('Anos originais: '+', '.join(f'{s}: {profiles[s][0]}' for s in selected)+'. Anos e taxas dos MDBs de projeto não serão alterados; revise os vínculos no HDM-4.')
-                            if any(len(profiles[s][3])>len(profiles[s][1]) for s in selected): st.warning('Há outros anos na tabela TRAFFIC. A atualização atua somente nas linhas do ano-base; séries posteriores são preservadas e devem ser conferidas.')
+                            if any(len(profiles[s][3])>len(profiles[s][1]) for s in selected): st.warning('Há outros anos no perfil de tráfego. A atualização atua somente nas linhas do ano-base; séries posteriores são preservadas e devem ser conferidas.')
                             if mode!='same': st.warning('A política temporal pode afetar a projeção. Confira o ano de início e as alternativas do projeto antes de simular.')
                             ev=st.text_area('Justificativa e evidência do tráfego (fonte, data, hipóteses e representatividade)',key=key+'evtraf')
-                            approval=sha256(json.dumps([year,selected,targets,sorted(heavy or [],key=str),share,mode,ev,days],ensure_ascii=False).encode()).hexdigest()[:12]
+                            approval=sha256(json.dumps([year,selected,targets,sorted(heavy or [],key=str),share,mode,ev,days,reconcile],ensure_ascii=False).encode()).hexdigest()[:12]
                             confirm=st.checkbox('Aprovo a correspondência das seções, a interpretação do VMD/carga e o tratamento temporal como entrada do modelo.',key=key+'oktraf'+approval)
                             policy.update({'ano_modo':mode,'targets':targets,'classes_carga':list(heavy or []),'percentual_carga':share,'fonte_trafego':ev,'referencias_ql':[r.asdict() for r in (aad,hs) if r]})
-                            origin=' | '.join([f'{r.sheet}!{r.cell} {r.scenario} {r.year}: {r.value}; {r.note}' for r in (aad if vmd else None,hs if comp else None) if r])+f' | política={mode} | {ev}'
+                            origin=' | '.join([f'{r.sheet}!{r.cell} {r.scenario} {r.year}: {r.value}; {r.note}' for r in (aad if vmd else None,hs if comp else None) if r])+f' | política={mode}; reconciliar={reconcile} | {ev}'
                             if confirm and ev.strip():
-                                plan,prev=traffic_plan(data['SECTIONS'],data['TRAFFIC'],targets,heavy,share,year,mode,origin,True)
+                                plan,prev=traffic_plan(data['SECTIONS'],data['TRAFFIC'],targets,heavy,share,year,mode,origin,True,reconcile)
                                 edits.extend(plan); st.dataframe(prev,hide_index=True,use_container_width=True)
                             else: st.info('Preencha a evidência e confirme a política de tráfego para gerar a prévia.'); ready=False
                         except Exception as e: st.warning(str(e)); ready=False
@@ -168,4 +183,4 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 state['net_package']={'id':pid,'data':content}; st.success('Todos os MDBs foram gravados em cópias e verificados. Pacote disponível.')
             except Exception as e: st.error('Pacote integralmente cancelado: '+str(e))
         pkg=state.get('net_package')
-        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v050.zip',mime='application/zip',key='net_download_'+token)
+        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v052.zip',mime='application/zip',key='net_download_'+token)

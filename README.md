@@ -1,6 +1,13 @@
-# Plataforma Integrada SC — módulo HDM-4 (v0.5.1)
+# Plataforma Integrada SC — módulo HDM-4 (v0.5.2)
 
 Aplicativo Streamlit de **inventário, conferência e preparação de MDBs** para importação nativa no HDM-4 v2.12.02. Não modifica `objects.dat`/`objects.idx`; ainda não cria um workspace nativo pronto para rodar.
+
+## Versão 0.5.2 — vínculo numérico de tráfego e reconciliação
+
+- Os MDBs reais BNDES1 usam `SECTIONS.ID` numérico, associado a `TRAFFIC.SEC_ID`; `SECT_ID` é o nome da seção. A correspondência é feita pelo ID, nunca pela ordem das linhas. Mantém-se a correspondência textual em esquemas antigos sem ID.
+- Inspeção binária somente leitura dos dois MDBs: SC-110 S1=ID 1, S2=ID 2; SC-283 S1'=ID 1, S1=ID 2, S2=ID 3, S3=ID 4, S3'=ID 5. Nos dois arquivos, `SECTIONS.MT_AADT=3000` e `AADT_YEAR=2020`, enquanto os volumes positivos por classe (`VEH_CAT=0`) têm ano 2021. Categorias adicionais 2/3 têm volume zero. Não se presume que esses campos sejam equivalentes sem confirmação.
+- Aba 5: confira o diagnóstico e marque a reconciliação somente se o perfil TRAFFIC for a base correta. A proposta usa o total motorizado por seção (soma das classes) e preserva suas proporções. Categorias adicionais de volume zero não são alteradas; categorias desconhecidas/não nulas, chaves ambíguas, múltiplos anos não conciliáveis bloqueiam a escrita. A atualização de composição isolada preserva o total do perfil, não o total cadastral divergente. O ano cadastral é alinhado ao ano do perfil (ou à nova referência se a política de avanço for aprovada); não são alterados anos de projeto ou categorias adicionais. Confira no HDM-4 se a categoria 0 corresponde ao perfil motorizado.
+- Aplique o patch sobre v0.5.1 ou o ZIP completo; reinspecione os MDBs. A geração é sujeita à verificação JDBC; os testes locais exercitam a leitura binária e o planejamento, não gravação JDBC real. Faça reimportação em cópia de teste e confira as classes, os anos e os projetos antes de usar resultados.
 
 ## Versão 0.5.1 — Correção de compatibilidade do ZIP
 
