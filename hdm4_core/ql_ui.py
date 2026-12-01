@@ -16,9 +16,27 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
     step1,stepmap,step2,stepdiag,step3,stepref,stepql=tabs
     h=sha256(excel_bytes).hexdigest(); state=st.session_state
     if state.get('ql_hash')!=h:
-        state['ql_hash']=h; state['ql_aliases']={}; state['ql_events']=[]; state['ql_records']=None; state['ql_pkg']=None; state['ql_snap']=None
+        state['ql_reference_years']=None; state['ql_hash']=h; state['ql_aliases']={}; state['ql_events']=[]; state['ql_records']=None; state['ql_pkg']=None; state['ql_snap']=None
     aliases=state['ql_aliases']
-    try: original,warnings=interpret(excel,aliases)
+    try: suggested=missing_reference_years(excel)
+    except Exception as e:
+        with step1: st.error(str(e))
+        return
+    if suggested:
+        with step1:
+            st.info('Formato reconhecido: Quadros Lógicos com referências sem ano no cabeçalho (BNDES 2).')
+            st.caption('Sugestões: BASE e PROJETO pela descrição do volume de tráfego; ATUAL pela data de corte do ISS. O ano do quadro não significa que todos os indicadores foram medidos nesse ano.')
+            if state.get('ql_reference_years') is None:
+                cols=st.columns(len(suggested))
+                years={sc:cols[i].number_input(sc,min_value=1900,max_value=2199,value=y,step=1,key=f'ql_year_{h[:12]}_{sc}') for i,(sc,y) in enumerate(suggested.items())}
+                if st.button('Confirmar referências e importar',disabled=any(y is None for y in years.values()),key='ql_confirm_years_'+h[:12]):
+                    state['ql_reference_years']={sc:int(y) for sc,y in years.items()}; st.rerun()
+                return
+            st.caption('Referências confirmadas: '+', '.join(f'{sc} {y}' for sc,y in state['ql_reference_years'].items()))
+            if st.button('Redefinir anos e reiniciar importação (descarta alterações da sessão)',key='ql_reset_years_'+h[:12]):
+                state['ql_reference_years']=None; state['ql_records']=None; state['ql_aliases']={}; state['ql_events']=[]; state['net_token']=None; st.rerun()
+    reference_years=state.get('ql_reference_years') or {}
+    try: original,warnings=interpret(excel,aliases,reference_years)
     except Exception as e:
         with step1: st.error(str(e))
         return
@@ -43,7 +61,7 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
                 else:
                     trial={**aliases,label_key(label):code}
                     try:
-                        new,_=interpret(excel,trial)
+                        new,_=interpret(excel,trial,reference_years)
                         state['ql_aliases']=trial; state['ql_records']=new; st.rerun()
                     except Exception as e: st.error(str(e))
         else: st.success('Todos os indicadores do formato foram identificados.')
@@ -55,7 +73,7 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
                 if len(aliases_file.getvalue())>100000: raise ValueError('Dicionário muito grande.')
                 d=json.loads(aliases_file.getvalue());
                 if not isinstance(d,dict) or any(not isinstance(k,str) or v not in SPECS for k,v in d.items()): raise ValueError('Dicionário inválido.')
-                d={label_key(k):v for k,v in d.items()}; new,_=interpret(excel,d)
+                d={label_key(k):v for k,v in d.items()}; new,_=interpret(excel,d,reference_years)
                 state['ql_aliases']=d; state['ql_records']=new; st.rerun()
             except Exception as e: st.error(str(e))
     projects=sorted({r.sheet for r in records if not r.consolidated}); days=365
@@ -66,7 +84,7 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
         sheet=st.selectbox('Projeto / quadro',sorted({r.sheet for r in records}),key='ql_filter_sheet'); refs=sorted({(r.scenario,r.year) for r in all_data if r.sheet==sheet}); ref=st.selectbox('Referência',refs,format_func=lambda x:f'{x[0]} {x[1]}',key='ql_filter_ref')
         st.caption('Referências ALVO do Excel são normalizadas como PROJETO (meta prevista, não valor aferido).')
         selected=[r for r in all_data if r.sheet==sheet and (r.scenario,r.year)==ref]
-        st.dataframe([{'Indicador':r.label,'Valor':r.value,'Unidade':r.unit,'Tipo':r.kind,'Situação':r.status,'Origem':r.cell,'Alerta':r.note} for r in selected],hide_index=True,use_container_width=True)
+        st.dataframe([{'Indicador':r.label,'Valor':r.value,'Valor original':r.raw,'Unidade':r.unit,'Tipo':r.kind,'Situação':r.status,'Origem':r.cell,'Alerta':r.note} for r in selected],hide_index=True,use_container_width=True)
         for r in selected:
             if r.note or not usable(r): st.caption(f'{r.label} · {r.cell}: {r.note or r.status}')
         st.warning('VMD total e participação de carga não definem VMD por classe/seção. A extensão executada não substitui LENGTH. Resultados operacionais e valores ausentes não são gravados no MDB.')
@@ -94,7 +112,7 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
             if editable:
                 r=st.selectbox('Indicador a preencher / revisar',editable,format_func=lambda v:f'{v.label} ({v.unit})',key='ql_edit_record')
                 if r.code=='LOS': v=st.selectbox('Novo nível de serviço',list('ABCDEF'),key='ql_edit_los')
-                else: v=st.number_input('Novo valor (unidade original)',value=float(r.value) if usable(r) and number(r.value) is not None else None,step=0.01,key=f'ql_value_{h[:8]}_{project}_{yr}_{r.code}')
+                else: v=st.number_input('Novo valor (unidade exibida; % em pontos percentuais)',value=float(r.value) if usable(r) and number(r.value) is not None else None,step=0.01,key=f'ql_value_{h[:8]}_{project}_{yr}_{r.code}')
                 evidence=st.text_input('Fonte, relatório ou evidência do novo valor',key='ql_edit_evidence')
                 if st.button('Registrar atualização',key='ql_save_value'):
                     try:
@@ -119,20 +137,21 @@ def render_ql(st,tabs,excel_bytes,excel,workspace_file):
                     except Exception as e: st.error('Importação cancelada integralmente: '+str(e))
         st.divider(); st.subheader('Quadro lógico geral')
         computed=consolidate(records); st.dataframe(pivot(computed+derive(computed,days)),hide_index=True,use_container_width=True)
-        st.caption('Regra do arquivo original: soma dos projetos ou ponderação pela extensão de projeto. Nível de serviço não é consolidado. Pessoas beneficiadas são somadas sem deduplicação; dados ausentes não são zero.')
+        st.caption('BNDES 2: velocidade, tempo, VOC e manutenção ponderados pelo volume anual; IRI por extensão de projeto; ISS percentual sobre os totais. O QL Geral original permanece separado. Ausências não viram zero.' if suggested else 'Regra do arquivo original: soma dos projetos ou ponderação pela extensão de projeto. Nível de serviço não é consolidado. Pessoas beneficiadas são somadas sem deduplicação; dados ausentes não são zero.')
         with st.expander('Comparação com o QL Geral original'):
             st.dataframe(compare_general(original,computed),hide_index=True,use_container_width=True)
         st.download_button('Baixar Excel de quadros lógicos atualizados',xlsx_bytes(records,original,state['ql_events'],days),file_name='HDM4_Quadros_Logicos_Atualizados.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',key='ql_export_xlsx')
-        st.download_button('Baixar histórico auditado (JSON)',json_bytes(records,excel_bytes,state['ql_events'],aliases),file_name='HDM4_QL_Historico.json',mime='application/json',key='ql_export_json')
+        st.download_button('Baixar histórico auditado (JSON)',json_bytes(records,excel_bytes,state['ql_events'],aliases,reference_years),file_name='HDM4_QL_Historico.json',mime='application/json',key='ql_export_json')
         hist=st.file_uploader('Restaurar histórico da mesma planilha (JSON)',type=['json'],key='ql_hist_upload')
         if hist and st.button('Restaurar histórico',key='ql_restore'):
             try:
                 if len(hist.getvalue())>5_000_000: raise ValueError('Histórico acima de 5 MB.')
                 data=json.loads(hist.getvalue());
                 if data.get('schema')!='hdm4-ql-0.4' or data.get('sha256_origem')!=h: raise ValueError('Histórico incompatível com a planilha de origem.')
+                if data.get('reference_years',{})!=reference_years: raise ValueError('Histórico com anos de referência diferentes. Confirme os mesmos anos antes de restaurar.')
                 d=data.get('aliases',{});
                 if not isinstance(d,dict) or any(not isinstance(k,str) or v not in SPECS for k,v in d.items()): raise ValueError('Aliases inválidos.')
-                trial,_=interpret(excel,d); ev=data['eventos'];
+                trial,_=interpret(excel,d,reference_years); ev=data['eventos'];
                 if not isinstance(ev,list) or len(ev)>10000: raise ValueError('Eventos inválidos.')
                 for e in ev:
                     if e['type']=='reference': trial=add_reference(trial,int(e['year']))

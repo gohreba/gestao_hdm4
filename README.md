@@ -1,4 +1,14 @@
-# Gestão HDM-4 v0.6.2 — Importador semântico de estudos
+# Gestão HDM-4 v0.6.3 — Importador semântico de estudos
+
+## Versão 0.6.3 — Quadros Lógicos BNDES 2
+
+- Reconhece cabeçalhos Situação BASE, PROJETO, Atual* sem ano, além dos formatos anteriores. Na aba 1, confirme os anos sugeridos: BASE 2023 e PROJETO 2026 (descrição de tráfego), ATUAL 2026 (data de corte do ISS). São referências do quadro, não datas de medição de cada indicador. Sugestões conflitantes ou ausentes precisam ser preenchidas manualmente. Para alterar os anos após confirmar, use o botão de redefinição; as edições da sessão serão descartadas.
+- Lê sete projetos individuais e QL Geral; identidade por aba, preservando os dois trechos SC-281. SC-150/SC-390 é identificado pelo primeiro código SC-150, conforme lógica anterior; o vínculo exato do trecho ao MDB deve ser conferido. O mesmo MDB não pode ser selecionado duas vezes no lote. A seleção física das seções e a aprovação de escrita continuam obrigatórias.
+- Lê bloco contíguo de indicadores; notas/tabelas auxiliares abaixo do quadro não viram indicadores. Identifica ISS absoluto (R$ mil) e variação percentual em linha mesclada, CO2 e pneus; distingue hífen de zero e guarda valor original/célula. Percentuais Excel são convertidos a pontos percentuais quando formatados como porcentagem. Não converte unidade de manutenção R$/veículo para R$/(veíc.dia). Esses dois valores da SC-283 e os dois IRIs consolidados fora da faixa são sinalizados. Não modifica o XLSX original.
+- A consolidação recalculada usa volumes anuais da mesma referência para ponderar velocidade, tempo, VOC e manutenção; IRI por extensão de projeto. Para o peso do IRI apenas, hífen na modalidade alternativa de obra é interpretado como não aplicável quando a outra modalidade tem extensão positiva; revise essa hipótese. Dados ausentes nos indicadores não viram zero; se insuficientes, consolidação bloqueada. ISS percentual calculado sobre o total BASE, não pela soma de percentuais. O QL Geral original fica separado. No arquivo recebido, F6=297,24 km/h (soma), ponderado=53,36 km/h; H12=650,92%, recalculado=4,80%. Esses valores são conferência, não alterações ao arquivo original.
+- Aba 5 mantém BASE/ATUAL/PROJETO distintos mesmo no mesmo ano, cálculo VMD por convenção 365 dias ajustável, sem inventar classes ou dados de carga. A atualização do MDB segue a rotina v0.6.2: correspondência e confirmação de rede/seções, evidências, política temporal, aprovação, gravação em cópia e verificação. Indicadores econômicos/ambientais não são gravados automaticamente. Histórico JSON conserva anos confirmados e exige os mesmos anos na restauração.
+- Testes: 86 executados, 73 aprovados, 13 ignorados por falta dos antigos arquivos operacionais, incluindo 8 novos testes aprovados (um com o XLSX real BNDES 2). 336 registros lidos: 258 válidos, 74 ausentes, 2 unidades incompatíveis e 2 IRIs inválidos. Nenhum indicador não mapeado. A exportação tabular foi verificada. Não houve execução em navegador Streamlit ou gravação JDBC com workspace BNDES 2, que não foi fornecido. A planilha operacional não é incluída no ZIP nem deve ser enviada ao GitHub.
+- Patch para v0.6.2: extraia na raiz do repositório, substituindo os arquivos de mesmo nome. ZIP completo alternativo disponível. Confirme v0.6.3 na barra lateral e recarregue o Excel.
 
 ## Correção v0.6.2 — referências na aba 5
 
@@ -14,7 +24,7 @@
 `Situação Alvo (2024)` passa a ser normalizada como `PROJETO 2024`; `Situação Atual (2021)` permanece `ATUAL 2021`. Os filtros de conferência e os quadros individuais incluem ambas. Na v0.6.1 a gravação de tráfego era restrita à referência ATUAL; essa restrição foi revista na v0.6.2, sem tratar metas como medições. Cabeçalhos de situação com ano não reconhecidos são sinalizados. A correção foi testada com uma planilha sintética reproduzindo os cabeçalhos e valores visíveis na captura enviada, não com o novo XLSX original, que não foi anexado. Os formatos anteriores permanecem disponíveis. Após atualizar o código, recarregue o Excel.
 
 ## Instalação
-Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.2 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
+Descompacte o ZIP completo e envie **todos os arquivos e pastas da raiz** ao repositório atual, mantendo caminhos e substituindo arquivos. Confirme a versão 0.6.3 na barra lateral do Streamlit. O pacote não inclui os dados operacionais do usuário, credenciais, MDBs ou o driver JDBC. Os testes com arquivos reais são opcionais no GitHub, executados localmente quando os arquivos estão disponíveis.
 
 ## Rotas de importação
 - Quadros Lógicos: mantém o importador e atualização seletiva em lote da v0.5.2.

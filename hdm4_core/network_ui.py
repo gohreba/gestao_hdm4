@@ -19,7 +19,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
         with stepdiag: st.info('Carregue o workspace ZIP na aba 1.')
         with step3: st.info('O pacote MDB requer o workspace original.')
         return
-    ws=workspace_file.getvalue(); token=sha256(ws+excel_bytes).hexdigest()[:20]
+    ws=workspace_file.getvalue(); year_token=json.dumps(state.get('ql_reference_years'),sort_keys=True).encode() if state.get('ql_reference_years') else b''; token=sha256(ws+excel_bytes+year_token).hexdigest()[:20]
     if state.get('net_token')!=token:
         state['net_token']=token; state['net_snapshots']={}; state['net_package']=None
     snapshots=state['net_snapshots']
@@ -66,6 +66,8 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
             st.info('Na aba 4, selecione os projetos e clique em Inspecionar redes selecionadas.'); return
         batch=st.multiselect('Projetos a incluir no pacote',list(inspected),default=list(inspected),key='net_batch_'+token+sha256(str(list(inspected)).encode()).hexdigest()[:8])
         items=[]; all_valid=bool(batch)
+        if len({inspected[p] for p in batch})!=len(batch):
+            st.error('O mesmo MDB foi selecionado para mais de um projeto. Escolha redes distintas ou gere pacotes separados.'); return
         for p in batch:
             path=inspected[p]; key=token+sha256(path.encode()).hexdigest()[:12]; snap=snapshots[path]; data=snap['data']; road=roads[p]
             with st.expander(p,expanded=True):
@@ -192,4 +194,4 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 state['net_package']={'id':pid,'data':content}; st.success('Todos os MDBs foram gravados em cópias e verificados. Pacote disponível.')
             except Exception as e: st.error('Pacote integralmente cancelado: '+str(e))
         pkg=state.get('net_package')
-        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v062.zip',mime='application/zip',key='net_download_'+token)
+        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v063.zip',mime='application/zip',key='net_download_'+token)
