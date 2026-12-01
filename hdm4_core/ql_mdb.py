@@ -8,7 +8,12 @@ from hashlib import sha256
 import json,re
 from .workspace import MAX_ZIP, MAX_EXTRACT
 from .validation import PlannedChange, attach_old_values
-from .logical_frames import number, usable
+from .logical_frames import number, usable, norm
+
+
+# Aceitar apenas nomes de rede conhecidos, não qualquer MDB contendo a rodovia.
+# Pavimentação/Restauração são exportações de projetos de análise, não Road Networks.
+BNDES_PREFIX = r'(?:BNDES\s+\d{4}\s*[-–—]\s*)?'
 
 
 def matching_networks(workspace, road):
@@ -22,7 +27,41 @@ def matching_networks(workspace, road):
         for name in names:
             p=PurePosixPath(name.replace('\\','/'))
             if p.is_absolute() or '..' in p.parts: raise ValueError('Caminho inseguro.')
-        return [n for n in names if 'exports' in [p.lower() for p in PurePosixPath(n.replace('\\','/')).parts[:-1]] and n.lower().endswith('.mdb') and re.match(re.escape(road)+r'(?!\d)',PurePosixPath(n.replace('\\','/')).name,re.I) and b'Standard Jet DB' in z.read(n)[:30]]
+        return [n for n in names if 'exports' in [p.lower() for p in PurePosixPath(n.replace('\\','/')).parts[:-1]] and n.lower().endswith('.mdb') and re.match(BNDES_PREFIX+re.escape(road)+r'(?!\d)',PurePosixPath(n.replace('\\','/')).name,re.I) and _jet_header(z,n)]
+
+
+def _jet_header(z,name):
+    with z.open(name) as f:
+        return b'Standard Jet DB' in f.read(30)
+
+
+_STOP = {'sc','br','trecho','entr','entroncamento','acesso','para','de','da','do',
+         'das','dos','e','p','quadro','logico','bndes','rede','mdb','rodovia'}
+
+
+def _place_words(value):
+    return {w for w in norm(value).split() if len(w)>=3 and not w.isdigit() and w not in _STOP}
+
+
+def project_networks(paths, road, project, title, shared_road=False):
+    """Prevent a network from being assigned to a different stretch of the same road.
+
+    Legacy names on a road with a single QL retain manual selection. For prefixed
+    BNDES exports or shared roads require at least two distinct locality tokens
+    from the worksheet name/title in the file name. Uncertain matches stay blocked.
+    This is only a filename prefilter; SECTIONS inspection remains mandatory.
+    """
+    words=_place_words(project+' '+title)
+    result=[]
+    for path in paths:
+        name=PurePosixPath(path.replace('\\','/')).stem
+        prefixed=not name.casefold().startswith(road.casefold())
+        if not shared_road and not prefixed:
+            result.append(path); continue
+        suffix=re.sub('^'+BNDES_PREFIX+re.escape(road),'',name,flags=re.I)
+        if len(words & _place_words(suffix))>=2:
+            result.append(path)
+    return result
 
 
 def iri_plan(record, rows, measurements, confirmed, evidence):

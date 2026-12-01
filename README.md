@@ -226,3 +226,11 @@ A verificação cobre importações Python e testes unitários, mas não garante
 do driver Java no Streamlit nem a reimportação no HDM-4.
 
 **Importante:** não publique `HDM4.zip`, os MDBs reais ou a planilha operacional no repositório público.
+
+### v0.6.4 — descoberta de redes BNDES 2 (2026-12-01)
+
+- Reconhece nomes de Road Networks com prefixo `BNDES AAAA - SC-NNN`, além do padrão direto `SC-NNN`. O arquivo precisa estar em `Exports` e ter cabeçalho Microsoft Jet. A inspeção JDBC de SECTIONS/TRAFFIC continua obrigatória antes da escrita.
+- Para nomes prefixados ou rodovias com mais de um projeto, exige coincidência de pelo menos duas palavras significativas de localidades no nome da rede e no título/nome da aba. A comparação ignora acentos e ordem; vínculos duvidosos não são oferecidos. Um MDB que corresponda a mais de um projeto é bloqueado. Se necessário, reexporte com nomes completos e inequívocos.
+- Aba 4: inventário dos projetos com rede candidata, sem exportação ou sem confirmação do trecho; cada rede precisa ser conferida pelas seções. Mantém exclusão dos MDBs de Pavimentação/Restauração, RunData e demais exportações auxiliares.
+- Validação de descoberta com BNDES2.zip e QL real: apenas os IDs 1198 (Ituporanga–Atalanta) e 227 (Chapecó–Arvoredo) têm redes candidatas. Os cinco restantes precisam de exportações próprias. A leitura JDBC e a escrita efetiva com o BNDES2 não foram verificadas neste ambiente (driver indisponível).
+- Para rodovia com um único projeto e nome legado direto, mantém seleção anterior. A seleção por nome não substitui a conferência do trecho/SECT_ID. Não altera o workspace nativo.

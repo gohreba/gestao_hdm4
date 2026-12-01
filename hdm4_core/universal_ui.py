@@ -97,7 +97,7 @@ def render_universal(st,tabs,excel_bytes,excel,workspace_file):
                 for p in matching_networks(ws,r):paths[p]=r
         except Exception as e:st.error(str(e));return
         if not paths:
-            st.warning('Nenhum MDB de rede cujo nome comece por uma rodovia identificada no Excel. Exporte a rede correta no HDM-4.');return
+            st.warning('Nenhum MDB de rede com nome de rodovia reconhecido (direto ou com prefixo BNDES + ano). Exporte a rede correta no HDM-4.');return
         path=st.selectbox('MDB de rede (confira a rede completa, não somente a rodovia do nome)',list(paths),key='u_path'+token)
         if st.button('Inspecionar rede (SECTIONS e TRAFFIC)',key='u_inspect'+token):
             state['universal_snap']=None;state['universal_pkg']=None

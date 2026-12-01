@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
 from .logical_frames import usable
-from .ql_mdb import matching_networks
+from .ql_mdb import matching_networks, project_networks
 from .workspace import network_bytes
 from .mdb_bridge import network_snapshot
 from .traffic_update import section_rows,base_profile,proposal,traffic_plan,iri_edits,reference,reference_options,vehicle_key,num
@@ -26,12 +26,33 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
     roads={p:next(r.road for r in records if r.sheet==p) for p in projects}
     with stepdiag:
         st.subheader('Inspeção das redes rodoviárias exportadas')
-        available={}
+        available={}; titles={p:next(r.title for r in records if r.sheet==p) for p in projects}
+        road_paths={}; inventory=[]
         for p,road in roads.items():
             try:
-                paths=matching_networks(ws,road)
+                if road not in road_paths: road_paths[road]=matching_networks(ws,road)
+                candidates=road_paths[road]
+                paths=project_networks(candidates,road,p,titles[p],list(roads.values()).count(road)>1)
                 if paths: available[p]=paths
-            except Exception as e: st.warning(f'{p}: {e}')
+                inventory.append({'Projeto':p,'Rodovia':road,'Situação':'Candidato encontrado — inspecionar SECTIONS' if paths else ('Trecho não confirmado pelo nome do MDB' if candidates else 'Sem rede exportada correspondente'),'MDB(s) do trecho':' | '.join(paths) or '—'})
+            except Exception as e:
+                st.warning(f'{p}: {e}')
+                inventory.append({'Projeto':p,'Rodovia':road,'Situação':'Falha na leitura do ZIP','MDB(s) do trecho':'—'})
+        # Never offer one candidate as the network of two separate QL projects.
+        duplicates={path for paths in available.values() for path in paths if sum(path in ps for ps in available.values())>1}
+        if duplicates:
+            for p in list(available):
+                available[p]=[path for path in available[p] if path not in duplicates]
+                if not available[p]: del available[p]
+            for row in inventory:
+                p=row['Projeto']
+                if any(path in row['MDB(s) do trecho'].split(' | ') for path in duplicates):
+                    row['MDB(s) do trecho']=' | '.join(available.get(p,[])) or '—'
+                    row['Situação']='Ambiguidade de trecho — renomeie/reexporte a rede' if p not in available else 'Candidato não ambíguo — inspecionar SECTIONS'
+        st.caption(f'{len(available)} de {len(projects)} projetos com candidato de rede em Exports. O vínculo ainda depende da inspeção e conferência das seções.')
+        st.dataframe(inventory,hide_index=True,use_container_width=True)
+        if len(available)<len(projects):
+            st.warning('Para os projetos sem rede correspondente, exporte cada Road Network no HDM-4 para Exports com nome contendo rodovia e trecho. MDBs de Pavimentação/Restauração e RunData não substituem a rede.')
         if not available:
             st.warning('Nenhuma rede compatível encontrada em Exports.'); return
         chosen=st.multiselect('Projetos para inspecionar',list(available),key='net_projects_'+token)
@@ -69,7 +90,7 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
         if len({inspected[p] for p in batch})!=len(batch):
             st.error('O mesmo MDB foi selecionado para mais de um projeto. Escolha redes distintas ou gere pacotes separados.'); return
         for p in batch:
-            path=inspected[p]; key=token+sha256(path.encode()).hexdigest()[:12]; snap=snapshots[path]; data=snap['data']; road=roads[p]
+            path=inspected[p]; key=token+sha256((p+'|'+path).encode()).hexdigest()[:12]; snap=snapshots[path]; data=snap['data']; road=roads[p]
             with st.expander(p,expanded=True):
                 try:
                     by=section_rows(data['SECTIONS']); ids=list(by)
@@ -194,4 +215,4 @@ def render_network(st,stepdiag,step3,workspace_file,excel_bytes,records,days,pro
                 state['net_package']={'id':pid,'data':content}; st.success('Todos os MDBs foram gravados em cópias e verificados. Pacote disponível.')
             except Exception as e: st.error('Pacote integralmente cancelado: '+str(e))
         pkg=state.get('net_package')
-        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v063.zip',mime='application/zip',key='net_download_'+token)
+        if all_valid and pkg and pkg['id']==pid: st.download_button('Baixar pacote único para reimportação',pkg['data'],file_name='HDM4_Redes_Atualizadas_v064.zip',mime='application/zip',key='net_download_'+token)
